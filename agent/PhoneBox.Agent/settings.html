@@ -926,6 +926,14 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <button class="btn sm" id="octoprintAdd" data-i18n="s.klipper.add">＋ Add a printer</button>
       </div>
 
+      <div class="card" data-area="connections" id="dockerCard">
+        <h3>Docker (local &amp; remote)</h3>
+        <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="docker.includeLocal" aria-labelledby="dockerLocalLabel"><span></span></label> <span id="dockerLocalLabel">Include local Docker / Podman</span></div>
+        <p class="hint" style="margin:0 0 12px">Add remote Docker hosts (just like JDocker): use <code>tcp://192.168.1.50:2375</code>, <code>https://192.168.1.50:2376</code> (with optional TLS cert paths), or <code>ssh://user@192.168.1.50</code>. Remote containers are tagged with <code>[Name]</code> so you can filter by server in the Docker widget.</p>
+        <div id="dockerRemotes"></div>
+        <button class="btn sm" id="dockerRemoteAdd">＋ Add remote Docker</button>
+      </div>
+
       <div class="card" data-status="websites.enabled" data-area="connections" id="websitesCard">
         <h3 data-i18n="s.websites.title">Website status</h3>
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="websites.enabled" aria-labelledby="websitesEnabledLabel"><span></span></label> <span id="websitesEnabledLabel" data-i18n="s.websites.enable">Check websites (for the Website status widget and the "a website is down" rule)</span></div>
@@ -4095,6 +4103,45 @@ const websiteResult = (r) => r.ok ? t('s.websites.testOk', { code: r.code ?? '?'
   : (r.code != null ? r.code + ' · ' : '') + t('w.websites.err.' + (['status', 'word', 'tls', 'dns', 'refused', 'timeout', 'config'].includes(r.errorKind) ? r.errorKind : 'other'));
 const websitesTested = new WeakMap(); // site → when its test answered (Infinity while it runs), so the live state does not overwrite the answer at once
 const websiteBaselines = new WeakMap(); // site → its saved name and id, kept across row rebuilds
+const DOCKER_MAX = 8;
+function renderDockerRemotes() {
+  cfg.docker ??= { includeLocal: true, remotes: [] };
+  const rows = cfg.docker.remotes ??= [];
+  $('dockerRemotes').replaceChildren(...rows.map((r, i) => {
+    const field = (key, ph, flex, max = 256) => h('input', {
+      type: 'text', value: r[key] ?? '', placeholder: ph, maxlength: max,
+      style: { flex },
+      oninput: (e) => { r[key] = e.target.value; changed(); },
+    });
+    const enabled = h('label', { class: 'switch', title: 'Enabled' },
+      h('input', {
+        type: 'checkbox', checked: r.enabled !== false,
+        onchange: (e) => { r.enabled = e.target.checked; changed(); },
+      }),
+      h('span'));
+    return h('div', { class: 'klipper-printer', style: { marginBottom: '8px' } },
+      h('div', { class: 'row', style: { gap: '6px', flexWrap: 'wrap', alignItems: 'center' } },
+        enabled,
+        field('name', 'Name (e.g. NAS)', '1 1 110px', 32),
+        field('host', 'tcp://host:2375 or ssh://user@host', '3 1 220px', 256),
+        h('button', { class: 'btn sm', title: 'Remove', onclick: () => { rows.splice(i, 1); renderDockerRemotes(); changed(); } }, '✕')),
+      h('div', { class: 'row', style: { gap: '6px', flexWrap: 'wrap', marginTop: '6px' } },
+        field('tlsCa', 'TLS CA path (optional)', '1 1 140px', 512),
+        field('tlsCert', 'TLS Cert path (optional)', '1 1 140px', 512),
+        field('tlsKey', 'TLS Key path (optional)', '1 1 140px', 512)));
+  }));
+  $('dockerRemoteAdd').disabled = rows.length >= DOCKER_MAX;
+}
+$('dockerRemoteAdd').onclick = () => {
+  cfg.docker ??= { includeLocal: true, remotes: [] };
+  const rows = cfg.docker.remotes ??= [];
+  if (rows.length >= DOCKER_MAX) return;
+  rows.push({ name: '', host: '', enabled: true, tlsCa: '', tlsCert: '', tlsKey: '' });
+  renderDockerRemotes();
+  $('dockerRemotes').querySelector('.klipper-printer:last-child input[type=text]')?.focus();
+  changed();
+};
+
 const websiteEdits = new WeakMap(); // site → whether it has unsaved edits, kept across row rebuilds
 function renderWebsites() {
   const rows = cfg.websites.sites ??= [];
@@ -6086,6 +6133,7 @@ function bindForm() {
   renderKlipper();
   renderBambu();
   renderOctoPrint();
+  renderDockerRemotes();
   renderWebsites();
   renderComputerTimeApps();
   renderSlack();

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
@@ -21,6 +22,7 @@ public sealed class DockerMonitor(ConfigStore config, ILogger<DockerMonitor> log
     private Dictionary<string, (double Cpu, string Mem)> _stats = [];
     private DateTime _statsAt = DateTime.MinValue;
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly ConcurrentDictionary<string, DockerRemoteHost?> _containerTargets = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Lazy<IReadOnlyList<string>> Clis = new(FindClis);
     private volatile string? _activeCli;
     internal string? CliOverride { init => _activeCli = value; }
@@ -84,76 +86,188 @@ public sealed class DockerMonitor(ConfigStore config, ILogger<DockerMonitor> log
     private async Task RefreshCore(CancellationToken ct, bool withStats = true)
     {
         var clis = AllClis;
-        var cli = _activeCli ?? clis.FirstOrDefault();
-        if (cli is null)
+        var dockerCfg = config.Get().Docker ?? new DockerConfig();
+        var enabledRemotes = dockerCfg.Remotes.Where(r => r.Enabled && !string.IsNullOrWhiteSpace(r.Host)).ToList();
+
+        if (clis.Count == 0)
         {
             _snap = new(false, "Docker is not installed (no docker or podman command found)", [], Now());
             return;
         }
 
-        var fmt = FormatArg(cli);
-        var (code, output, error) = await Exec(cli, ct, "ps", "-a", "--format", fmt);
-        if (code != 0 && clis.Count > 1)
+        var allContainers = new List<DockerContainer>();
+        var nextTargets = new Dictionary<string, DockerRemoteHost?>(StringComparer.OrdinalIgnoreCase);
+        var errors = new List<string>();
+        string? localCli = null;
+        string? localFmt = null;
+        string? localOutput = null;
+        var anySourceSucceeded = false;
+
+        if (dockerCfg.IncludeLocal)
         {
-            foreach (var alt in clis.Where(c => c != cli))
+            var cli = _activeCli ?? clis.FirstOrDefault();
+            if (cli is not null)
             {
-                var altFmt = FormatArg(alt);
-                var res = await Exec(alt, ct, "ps", "-a", "--format", altFmt);
-                if (res.Code == 0)
+                var fmt = FormatArg(cli);
+                var (code, output, error) = await Exec(cli, ct, "ps", "-a", "--format", fmt);
+                if (code != 0 && clis.Count > 1)
                 {
-                    cli = _activeCli = alt;
-                    fmt = altFmt;
-                    (code, output, error) = res;
-                    break;
+                    foreach (var alt in clis.Where(c => c != cli))
+                    {
+                        var altFmt = FormatArg(alt);
+                        var res = await Exec(alt, ct, "ps", "-a", "--format", altFmt);
+                        if (res.Code == 0)
+                        {
+                            cli = _activeCli = alt;
+                            fmt = altFmt;
+                            (code, output, error) = res;
+                            break;
+                        }
+                    }
+                }
+                else if (code == 0) _activeCli = cli;
+
+                if (code == 0)
+                {
+                    var list = ParseContainers(output, _stats);
+                    // docker answering with no containers doesn't mean there are none: with both installed, a rootless Podman's
+                    // are not docker's (#1074). The other command is asked too, and used when it has some.
+                    if (list.Count == 0 && clis.Count > 1)
+                    {
+                        foreach (var alt in clis.Where(c => c != cli))
+                        {
+                            var altFmt = FormatArg(alt);
+                            (int Code, string Out, string Err) res;
+                            try { res = await Exec(alt, ct, "ps", "-a", "--format", altFmt); }
+                            catch (Exception) when (!ct.IsCancellationRequested) { continue; }
+                            if (res.Code != 0) continue;
+                            var altList = ParseContainers(res.Out, _stats);
+                            if (altList.Count == 0) continue;
+                            cli = _activeCli = alt;
+                            fmt = altFmt;
+                            output = res.Out;
+                            list = altList;
+                            break;
+                        }
+                    }
+                    anySourceSucceeded = true;
+                    localCli = cli;
+                    localFmt = fmt;
+                    localOutput = output;
+                    foreach (var c in list)
+                    {
+                        allContainers.Add(c);
+                        nextTargets[c.Id] = null;
+                    }
+                }
+                else
+                {
+                    errors.Add(FirstLine(error) ?? "docker ps failed");
                 }
             }
         }
-        else if (code == 0) _activeCli = cli;
 
-        if (code != 0)
+        var remoteCli = clis.FirstOrDefault(c => Path.GetFileNameWithoutExtension(c).Equals("docker", StringComparison.OrdinalIgnoreCase)) ?? clis[0];
+        var remoteResults = new List<(DockerRemoteHost Remote, string Output)>();
+        if (enabledRemotes.Count > 0)
         {
-            _snap = new(true, FirstLine(error) ?? "docker ps failed", _snap.Containers, Now());
+            var tasks = enabledRemotes.Select(async remote =>
+            {
+                var args = BuildHostArgs(remote, "ps", "-a", "--format", "{{json .}}");
+                try
+                {
+                    var (code, output, error) = await Exec(remoteCli, ct, args);
+                    return (remote, code, output, error);
+                }
+                catch (Exception ex) when (!ct.IsCancellationRequested)
+                {
+                    return (remote, -1, "", ex.Message);
+                }
+            });
+            foreach (var (remote, code, output, error) in await Task.WhenAll(tasks))
+            {
+                if (code == 0)
+                {
+                    anySourceSucceeded = true;
+                    remoteResults.Add((remote, output));
+                    foreach (var c in TagRemote(ParseContainers(output, _stats), remote.Name!))
+                    {
+                        allContainers.Add(c);
+                        nextTargets[c.Id] = remote;
+                    }
+                }
+                else
+                {
+                    errors.Add($"{remote.Name}: {FirstLine(error) ?? "connection failed"}");
+                }
+            }
+        }
+
+        if (!anySourceSucceeded)
+        {
+            var combinedErr = errors.Count > 0 ? string.Join(" · ", errors) : "docker ps failed";
+            _snap = new(true, combinedErr, _snap.Containers, Now());
             return;
         }
 
-        var list = ParseContainers(output, _stats);
-        // docker answering with no containers doesn't mean there are none: with both installed, a rootless Podman's
-        // are not docker's (#1074). The other command is asked too, and used when it has some.
-        if (list.Count == 0 && clis.Count > 1)
-        {
-            foreach (var alt in clis.Where(c => c != cli))
-            {
-                var altFmt = FormatArg(alt);
-                (int Code, string Out, string Err) res;
-                // one that hangs or fails is a command with no containers: docker's answer still stands
-                try { res = await Exec(alt, ct, "ps", "-a", "--format", altFmt); }
-                catch (Exception) when (!ct.IsCancellationRequested) { continue; }
-                if (res.Code != 0) continue;
-                var altList = ParseContainers(res.Out, _stats);
-                if (altList.Count == 0) continue;
-                cli = _activeCli = alt;
-                fmt = altFmt;
-                output = res.Out; // the stats below parse the list again from it
-                list = altList;
-                break;
-            }
-        }
-        _snap = new(true, null, list, Now());
+        _containerTargets.Clear();
+        foreach (var kv in nextTargets) _containerTargets[kv.Key] = kv.Value;
+
+        var ordered = SortContainers(allContainers);
+        _snap = new(true, errors.Count > 0 ? string.Join(" · ", errors) : null, ordered, Now());
 
         if (withStats && DateTime.UtcNow - _statsAt > TimeSpan.FromSeconds(15))
         {
             // Stamp before the call so a stats timeout does not make every later poll wait for it again.
             _statsAt = DateTime.UtcNow;
-            try
+            var mergedStats = new Dictionary<string, (double Cpu, string Mem)>(StringComparer.OrdinalIgnoreCase);
+            var statsChanged = false;
+
+            if (localCli is not null && localFmt is not null)
             {
-                var (sc, so, _) = await Exec(cli, ct, "stats", "--no-stream", "--format", fmt);
-                if (sc == 0)
+                try
                 {
-                    _stats = ParseStats(so);
-                    _snap = new(true, null, ParseContainers(output, _stats), Now());
+                    var (sc, so, _) = await Exec(localCli, ct, "stats", "--no-stream", "--format", localFmt);
+                    if (sc == 0)
+                    {
+                        foreach (var kv in ParseStats(so)) mergedStats[kv.Key] = kv.Value;
+                        statsChanged = true;
+                    }
+                }
+                catch (Exception) when (!ct.IsCancellationRequested) { }
+            }
+
+            if (remoteResults.Count > 0)
+            {
+                var statTasks = remoteResults.Select(async item =>
+                {
+                    try
+                    {
+                        var (sc, so, _) = await Exec(remoteCli, ct, BuildHostArgs(item.Remote, "stats", "--no-stream", "--format", "{{json .}}"));
+                        return (sc, so);
+                    }
+                    catch (Exception) when (!ct.IsCancellationRequested) { return (-1, ""); }
+                });
+                foreach (var (sc, so) in await Task.WhenAll(statTasks))
+                {
+                    if (sc == 0)
+                    {
+                        foreach (var kv in ParseStats(so)) mergedStats[kv.Key] = kv.Value;
+                        statsChanged = true;
+                    }
                 }
             }
-            catch (Exception) when (!ct.IsCancellationRequested) { }
+
+            if (statsChanged)
+            {
+                _stats = mergedStats;
+                var refreshed = new List<DockerContainer>();
+                if (localOutput is not null)
+                    refreshed.AddRange(ParseContainers(localOutput, _stats));
+                foreach (var (remote, rOut) in remoteResults)
+                    refreshed.AddRange(TagRemote(ParseContainers(rOut, _stats), remote.Name!));
+                _snap = new(true, _snap.Error, SortContainers(refreshed), Now());
+            }
         }
     }
 
@@ -231,11 +345,15 @@ public sealed class DockerMonitor(ConfigStore config, ILogger<DockerMonitor> log
         // cannot hold the action back.
         if (_snap.Updated == 0) await RefreshColdCacheAsync(withStats: false);
         if (!_snap.Containers.Any(c => c.Id == id)) return "unknown container";
-        var cli = _activeCli ?? AllClis.FirstOrDefault();
+        _containerTargets.TryGetValue(id, out var remote);
+        var cli = remote is not null
+            ? (AllClis.FirstOrDefault(c => Path.GetFileNameWithoutExtension(c).Equals("docker", StringComparison.OrdinalIgnoreCase)) ?? AllClis.FirstOrDefault())
+            : (_activeCli ?? AllClis.FirstOrDefault());
         if (cli is null) return "no docker or podman command found";
         // the cold refresh awaited docker: the widget may have been hidden or its control turned off meanwhile
         if (!ControlAllowed()) return "starting and stopping containers is turned off in the widget's settings";
-        var (code, _, error) = await Exec(cli, CancellationToken.None, action, id);
+        var actArgs = remote is not null ? BuildHostArgs(remote, action, id) : [action, id];
+        var (code, _, error) = await Exec(cli, CancellationToken.None, actArgs);
         log.LogInformation("docker {Action} {Id}: {Result}", action, id, code == 0 ? "ok" : error);
         _statsAt = DateTime.MinValue;
         Interlocked.Exchange(ref _lastRequest, Environment.TickCount64);
@@ -249,6 +367,31 @@ public sealed class DockerMonitor(ConfigStore config, ILogger<DockerMonitor> log
         }
         return code == 0 ? null : FirstLine(error) ?? $"docker {action} failed";
     }
+
+    private static string[] BuildHostArgs(DockerRemoteHost remote, params string[] tail)
+    {
+        var args = new List<string>(8 + tail.Length) { "-H", remote.Host! };
+        if (!string.IsNullOrWhiteSpace(remote.TlsCa)
+            || !string.IsNullOrWhiteSpace(remote.TlsCert)
+            || !string.IsNullOrWhiteSpace(remote.TlsKey))
+        {
+            args.Add("--tlsverify");
+            if (!string.IsNullOrWhiteSpace(remote.TlsCa)) { args.Add("--tlscacert"); args.Add(remote.TlsCa!); }
+            if (!string.IsNullOrWhiteSpace(remote.TlsCert)) { args.Add("--tlscert"); args.Add(remote.TlsCert!); }
+            if (!string.IsNullOrWhiteSpace(remote.TlsKey)) { args.Add("--tlskey"); args.Add(remote.TlsKey!); }
+        }
+        args.AddRange(tail);
+        return [.. args];
+    }
+
+    private static IEnumerable<DockerContainer> TagRemote(IEnumerable<DockerContainer> items, string hostLabel) =>
+        items.Select(c => c with
+        {
+            Project = string.IsNullOrWhiteSpace(c.Project) ? $"[{hostLabel}]" : $"[{hostLabel}] {c.Project}"
+        });
+
+    private static IReadOnlyList<DockerContainer> SortContainers(IEnumerable<DockerContainer> items) =>
+        items.OrderBy(c => c.State == "running" ? 0 : 1).ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase).ToList();
 
     private static string FormatArg(string cli) =>
         Path.GetFileNameWithoutExtension(cli).Equals("podman", StringComparison.OrdinalIgnoreCase) ? "json" : "{{json .}}";
