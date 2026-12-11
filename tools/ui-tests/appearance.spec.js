@@ -364,9 +364,12 @@ test('compact 4-limit quota percentage text scales with widget fontScale',async(
     emit('quotas');
   }, sampleQuota);
   await expect(page.locator('.q-rings-grid .q-pct')).toHaveCount(8);
-  const basePct = parseFloat(await css(page.locator('.w-quotas').nth(0).locator('.q-rings-grid .q-pct').first(),'fontSize'));
-  const scaledPct = parseFloat(await css(page.locator('.w-quotas').nth(1).locator('.q-rings-grid .q-pct').first(),'fontSize'));
-  expect(basePct).toBeCloseTo(22, 0);
-  expect(scaledPct).toBeCloseTo(33, 0);
+  // the percentage follows its ring's size (the larger labels leave the scaled widget a smaller ring), and the font scale
+  // multiplies it: compare the text against its own ring
+  const pctPerRing = (i) => page.locator('.w-quotas').nth(i).locator('.q-rings-grid .q-dial').first().evaluate((dial) =>
+    parseFloat(getComputedStyle(dial.querySelector('.q-pct')).fontSize) / dial.querySelector('svg').getBoundingClientRect().width);
+  const base = await pctPerRing(0), scaled = await pctPerRing(1);
+  expect(base).toBeGreaterThan(0.15);
+  expect(scaled / base).toBeCloseTo(1.5, 1);
 });
 

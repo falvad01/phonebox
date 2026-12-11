@@ -298,6 +298,8 @@ On Windows, Now playing shows the apps that appear in Windows' own media control
 Some players report the track without a playback timeline, so the progress bar stays at zero. NetEase Cloud Music 3.1.41 reports the duration and position after you install the optional [InfLink-rs](https://github.com/apoint123/inflink-rs) plugin and restart the player.
 To check what your player reports, open `/api/media` at the settings page address (`http://127.0.0.1:8765/` by default) while a track is playing. Check `media.durMs` for the duration and refresh to see whether `media.posMs` advances.
 
+On Linux, if your player reports cover art on a local server, open **Settings › Widgets & data › Now playing artwork** and enter the server's origin under **Trusted artwork server**. For example, use `http://localhost:8096` if Feishin reports Jellyfin artwork at that address. Match the scheme, hostname and port in `playerctl metadata mpris:artUrl`. Clear the setting to restore public-only HTTP(S) artwork downloads.
+
 On macOS, `nowplaying-cli` supplies system media metadata and cover art. The agent labels matching Safari or Chrome tabs as YouTube or YouTube Music. The progress bar advances from the last position supplied by macOS; Safari may report an outdated starting position. Volume follows the selected system output. When macOS does not expose its volume, an optional `m1ddc` installation can read it from a compatible display; display volume is read only in PhoneBox. Unsupported outputs show `n/a`. Apple silicon GPU usage comes from IORegistry when macOS exposes it; temperature, power and VRAM figures may remain unavailable.
 
 </details>

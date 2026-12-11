@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+- **Bambu Lab printer camera (#1554, #1553, [GooDAnDReaDY](https://github.com/GooDAnDReaDY))**: the Bambu Lab printer
+  widget's new **Camera** option shows the printer's camera, a picture now and then or live pictures, for the printer
+  the widget names. The agent pulls it on the local network only (the RTSP stream of the X1, H2, P2S and X2D series
+  with ffmpeg and LAN Mode Liveview, or the A1 and P1 series' own JPEG stream on port 6000) while the widget is on
+  screen; the address and the access code stay on the computer. See [docs/BAMBU.md](docs/BAMBU.md#the-camera).
+- Community add-ons: PhoneBox CYD, the panel on a 2.8" ESP32 touchscreen over USB with a Python bridge (#1567,
+  [mattabott](https://github.com/mattabott)).
+- **Jellyfin widget (#1479, #1434, [Rontaro](https://github.com/Rontaro))**: a read-only widget (Web & data) with what
+  is playing on your Jellyfin server, what one chosen user can continue watching, and the latest additions with
+  posters; each section can be hidden. Off until a server address and an API key are entered in Settings; the key
+  stays on the computer, the phone gets titles and posters through the agent, and the server is asked only while the
+  widget is shown. See [docs/JELLYFIN.md](docs/JELLYFIN.md).
+- **Now Playing covers from a local server on Linux (#1458, #1414, [alexmcgil](https://github.com/alexmcgil))**: a
+  **Trusted artwork server** setting (Settings › Widgets & data › Now playing artwork, Linux only) lets the agent
+  fetch covers from one local origin, such as `http://localhost:8096` for Feishin with a local Jellyfin, which the
+  public-address check refused before. Redirects from it are not followed; clear the field to turn it off.
+- **Browser tab camera rate (#1569, [robsonbaioco](https://github.com/robsonbaioco))**: a share follows a change of
+  the camera's pictures a second saved in the settings, without choosing the tab again; the shared tab is asked for
+  the new rate, and a settings read that gets no answer is given up after 5 seconds.
+- **Phone music on Windows and Linux, and a Now playing source (#1572, [guelfi](https://github.com/guelfi))**: the page
+  overview offers **Phone music** where there is no Mac phone bridge, to turn on the phone's own music in Now playing.
+  A new **Source** option on Now playing picks Auto (computer first), Auto (phone first), Phone only or Computer only,
+  and a tap on the computer | phone switch is kept per widget. The phone's song still stays on the phone.
+- **Discord current channel background (#1468, [RawreeUX](https://github.com/RawreeUX))**: a **Discord bar background**
+  option keeps Discord blue by default, or uses the theme's tile or a custom colour, both following the tile fill; on
+  the theme's tile the buttons take the theme's colours. A tall channel bar shows members' names next to their avatars.
+- **Network speed in bits per second (#1582, #1536, [metergames](https://github.com/metergames))**: **Network speed
+  units** in Settings › Widgets & data › Ping shows the network meters and charts in bits per second (such as 176 Kbps,
+  as in Windows Task Manager) instead of the default bytes per second. The minimum chart scale is still entered in KB/s.
 - **Optional second tap for high-risk Allow (#1473, [claudiotassis](https://github.com/claudiotassis))**: a new switch,
   **Confirm high-risk Allow with a second tap** in Settings › General › AI coding agent permission prompts, on by
   default. Turned off, a high-risk Allow, Always allow or approve option takes one tap; the high-risk banner and the

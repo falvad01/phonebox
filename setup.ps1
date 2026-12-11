@@ -50,10 +50,13 @@ param(
     [switch]$NoAutostart,
     [switch]$NoStart,
     [string]$Version,
-    [ValidateRange(1024, 65535)][int]$Port,
+    [int]$Port,
     [switch]$DryRun,
     [switch]$AllowAdministrator
 )
+
+# Checked here, not with [ValidateRange]: after "irm ... | iex" the parameter's default 0 fails the attribute before the script runs.
+if ($PSBoundParameters.ContainsKey('Port') -and ($Port -lt 1024 -or $Port -gt 65535)) { throw '-Port must be between 1024 and 65535.' }
 
 $Repo = 'ersinkoc/phonebox'
 $Package = 'net.oxog.phonebox.deskpanel'

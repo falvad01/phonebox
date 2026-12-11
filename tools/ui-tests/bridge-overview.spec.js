@@ -9,7 +9,11 @@ async function openPanel(page, { app = true, bridge } = {}) {
   if (app) {
     await page.addInitScript(() => {
       window.__opened = [];
-      window.Android = { openBridge: (key) => { window.__opened.push(key); } };
+      window.__openedPhoneMedia = [];
+      window.Android = {
+        openBridge: (key) => { window.__opened.push(key); },
+        openPhoneMedia: (key) => { window.__openedPhoneMedia.push(key); },
+      };
     });
   }
   await page.goto('/panel/style.css');
@@ -53,4 +57,22 @@ test('an agent from before the bridge says nothing about it, so there is no Phon
 test('without the app there is no Phone bridge button, whatever the agent says', async ({ page }) => {
   await openPanel(page, { app: false, bridge: { clipboard: false, supported: true } });
   await expect(page.locator('#ovBridge')).toBeHidden();
+  await expect(page.locator('#ovPhoneMedia')).toBeHidden();
+});
+
+test('on Windows, Linux or without a bridge flag, Phone music is offered instead of Phone bridge', async ({ page }) => {
+  await openPanel(page, { bridge: { clipboard: false, supported: false } });
+  await expect(page.locator('#ovBridge')).toBeHidden();
+  const button = page.locator('#ovPhoneMedia');
+  await expect(button).toBeVisible();
+  await expect(button).toContainText('Phone music');
+  await button.click();
+  expect(await page.evaluate(() => window.__openedPhoneMedia.length)).toBe(1);
+  await expect(page.locator('#overview')).toBeHidden();
+});
+
+test('on macOS with a bridge, Phone music is not duplicated alongside Phone bridge', async ({ page }) => {
+  await openPanel(page, { bridge: { clipboard: false, supported: true } });
+  await expect(page.locator('#ovBridge')).toBeVisible();
+  await expect(page.locator('#ovPhoneMedia')).toBeHidden();
 });

@@ -671,38 +671,54 @@ body.offline .w-media.phone-song .offline-msg { display: none; }
 .w-quotas { background: none; border: 0; }
 .q-grid { height: 100%; display: flex; gap: 10px; }
 .q-card {
-  position: relative; display: flex; flex-direction: column; padding: 10px 14px; min-width: 0; overflow: hidden;
+  position: relative; display: flex; flex-direction: column; padding: 10px 14px; min-width: 0; min-height: 0; overflow: hidden;
   border: 1px solid var(--line); border-radius: 18px;
   background: radial-gradient(90% 70% at 50% 0%, color-mix(in srgb, var(--q) 13%, transparent), transparent 70%), var(--card);
+  /* Each card is its own query container: the rings and text follow the card's size, not the widget's, so two cards
+     stacked in a narrow widget (each half its height) no longer get rings sized for the whole widget. */
+  container-type: size;
 }
-.q-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.q-logo { font-size: 17px; color: var(--q); line-height: 1; align-self: center; }
-.q-name { font-size: 15px; font-weight: 700; }
-.q-plan { font-size: 11px; color: var(--q); background: color-mix(in srgb, var(--q) 15%, transparent); padding: 2px 8px; border-radius: 7px; font-weight: 600; white-space: nowrap; }
-.q-upd { margin-inline-start: auto; font-size: 11px; color: var(--dim); white-space: nowrap; }
-.q-rings { flex: 1; display: flex; justify-content: space-around; align-items: center; gap: 8px; min-height: 0; }
-.q-ring { display: flex; flex-direction: column; align-items: center; min-width: 0; flex: 1; }
-.q-dial { position: relative; width: min(50cqh, 170px); max-width: 100%; aspect-ratio: 1; }
-.q-dial svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+.q-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: none; font-size: 15px; font-size: clamp(14px, calc(9px + 2cqmin), 21px); }
+.q-logo { font-size: 1.13em; color: var(--q); line-height: 1; align-self: center; }
+.q-name { font-size: 1em; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.q-plan { font-size: .73em; color: var(--q); background: color-mix(in srgb, var(--q) 15%, transparent); padding: 2px 8px; border-radius: 7px; font-weight: 600; white-space: nowrap; }
+.q-upd { margin-inline-start: auto; font-size: .73em; color: var(--dim); white-space: nowrap; }
+/* The rings take the room the head, details and foot leave, in a grid of [dial, labels] columns: every dial shares the
+   first row, so they are the same size and top-aligned however many lines their labels have, and each dial is as large
+   as both its cell's width and height allow. */
+.q-rings {
+  /* --n (the number of rings) is set by the widget. The dial row grows no taller than a column is wide, and the rings and
+     their labels are centred together in the room left over, instead of the labels sinking to the bottom of a tall card. */
+  --q-gap: clamp(6px, 3cqmin, 28px); --q-col: calc((100cqw - (var(--n, 2) - 1) * var(--q-gap)) / var(--n, 2));
+  flex: 1 1 0; min-height: 0; display: grid; grid-template-rows: minmax(0, var(--q-col)) auto; grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr); align-content: center; column-gap: 8px; column-gap: var(--q-gap); padding-top: 6px;
+  font-size: 11px; font-size: clamp(11px, calc(5px + 1.8cqmin), 16px);
+}
+.q-ring { display: contents; }
+.q-dial { position: relative; min-width: 0; min-height: 0; container-type: size; }
+.q-dial svg {
+  position: absolute; top: 0; right: 0; bottom: 0; left: 0; margin: auto; transform: rotate(-90deg); overflow: visible;
+  width: 100%; height: 100%; width: min(100cqw, 100cqh); height: min(100cqw, 100cqh);
+}
 .q-dial .pace-outline { display: none; }
 .q-dial .pace { stroke: rgba(255, 255, 255, .85); stroke-width: 2.5; stroke-linecap: round; }
-.q-pct { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; font-size: min(10cqh, 28px); font-weight: 500; letter-spacing: -0.02em; }
+.q-pct {
+  position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 24px; font-size: max(12px, calc(min(100cqw, 100cqh) * .21)); font-weight: 500; letter-spacing: -0.02em;
+}
 .q-pct small { font-size: .45em; color: var(--muted); margin-left: 1px; }
-.q-label { font-size: 12px; font-weight: 600; margin-top: 5px; text-align: center; white-space: nowrap; }
-.q-left { font-size: 11px; font-weight: 650; color: #86efac; text-align: center; }
-.q-reset { font-size: 11px; color: var(--muted); text-align: center; white-space: nowrap; }
-.q-pace { font-size: 11px; margin-top: 2px; text-align: center; white-space: nowrap; color: var(--muted); }
+.q-meta { display: flex; flex-direction: column; align-items: center; min-width: 0; padding-top: .35em; text-align: center; }
+.q-meta > * { max-width: 100%; overflow-wrap: anywhere; }
+.q-label { font-size: 1.08em; font-weight: 600; }
+.q-left { font-size: 1em; font-weight: 650; color: #86efac; }
+.q-reset { font-size: 1em; color: var(--muted); }
+.q-pace { font-size: 1em; margin-top: 2px; color: var(--muted); }
 .q-pace.fast { color: #fbbf24; }
 .q-pace.over { color: #f87171; }
 .q-pace.calm { color: #86efac; }
-/* A card with two or three rings (Antigravity has three): the columns can be narrower than their labels, and a column with more
-   lines (reset time, pace, "% left") used to push its ring up or down against the others. Top-align the rings, centre the group in
-   the card, and let the labels wrap inside their column. The four-or-more grid (.q-rings-grid) keeps its own ellipsis rules. */
-.q-rings:not(.q-rings-grid) { flex: 0 1 auto; margin-block: auto; align-items: flex-start; }
-.q-rings:not(.q-rings-grid) .q-ring { flex: 1 1 0; }
-.q-rings:not(.q-rings-grid) :is(.q-label, .q-left, .q-reset, .q-pace) { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
-.q-foot { font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; gap: 10px; }
-.q-details { display: grid; gap: 2px; padding: 5px 0; border-top: 1px solid var(--line); font-size: 10.5px; min-width: 0; }
+.q-foot { flex: none; font-size: 11.5px; font-size: clamp(11px, calc(5px + 1.7cqmin), 15px); color: var(--muted); display: flex; justify-content: space-between; gap: 10px; min-width: 0; }
+.q-foot > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.q-details { flex: none; display: grid; gap: 2px; padding: 5px 0; margin-top: 6px; border-top: 1px solid var(--line); font-size: 10.5px; font-size: clamp(10.5px, calc(5px + 1.5cqmin), 14px); min-width: 0; }
 .q-detail { display: flex; justify-content: space-between; gap: 6px; min-width: 0; color: var(--muted); }
 .q-detail strong { color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .q-breakdown { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -712,7 +728,20 @@ body.offline .w-media.phone-song .offline-msg { display: none; }
 .q-ov-stat { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
 .q-ov-lbl { font-size: 11px; color: var(--muted); white-space: nowrap; }
 .q-ov-val { font-size: clamp(18px, 8cqh, 26px); font-weight: 600; color: var(--text); white-space: nowrap; }
-@container (max-height: 200px) { .q-reset, .q-pace, .q-foot, .q-details { display: none; } .q-dial { width: min(58cqh, 124px); } }
+/* A short card keeps the rings and drops the extras, least useful first. A tall, narrow card stacks its rings.
+   The Overview card has no rings to make room for: it keeps its details and footer down to a 200px card, as when the
+   widget's height decided it (a query measures the card's content box: 200px less 10px padding and 1px border a side). */
+@container (max-height: 300px) { .q-card:not(.q-overview-card) .q-details { display: none; } }
+@container (max-height: 230px) { .q-pace { display: none; } }
+@container (max-height: 178px) { .q-overview-card :is(.q-details, .q-foot) { display: none; } }
+@container (max-height: 175px) { .q-reset, .q-left, .q-card:not(.q-overview-card) .q-foot { display: none; } }
+@container (max-height: 120px) { .q-meta { display: none; } .q-rings:not(.q-rings-grid) { grid-template-rows: minmax(0, var(--q-col)); } }
+@container (max-aspect-ratio: 3 / 4) {
+  .q-rings:not(.q-rings-grid) { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 100cqw) auto; }
+  .q-rings:not(.q-rings-grid) .q-meta { padding-bottom: 6px; }
+}
+/* short and narrow: the labels are hidden, so every row is a dial's (alternating rows would leave a dial in an empty one) */
+@container (max-height: 120px) and (max-aspect-ratio: 3 / 4) { .q-rings:not(.q-rings-grid) { grid-auto-rows: minmax(0, 100cqw); } }
 @container (max-width: 420px) { .q-grid { flex-direction: column; } }
 
 /* ---------- sessions & GitHub ---------- */
@@ -1538,9 +1567,26 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
 
 /* Discord current-channel bar. Wide: names and labelled buttons; narrower: round icon buttons, then stacked
    avatars, then only the name and the buttons; two rows tall or more: stacked, the buttons in a row at the bottom. */
-.w-discord-bar { background: #5865f2; border-color: #5865f2; color: #fff; }
+.w-discord-bar { --dcb-ring: #5865f2; background: #5865f2; border-color: #5865f2; color: #fff; }
+/* the rings and the dot around avatars are drawn in the tile's own colour, so at a low Widget fill they fade with it */
+.w-discord-bar[data-discord-bar-background] { --dcb-ring: var(--tile-card, var(--bg)); background: var(--tile-card); border-color: var(--line); color: var(--text); }
+/* The chosen background wins over the tile surfaces of appearance.css (cards, seamless, flat), whose rules are .w plus
+   one attribute: Discord blue and Theme with one more class and attribute. Borderless and glass keep their own look. */
+.w.w-discord-bar:not([data-discord-bar-background]):is([data-widget-surface="cards"], [data-widget-surface="seamless"], [data-widget-surface="flat"]) { background: #5865f2; }
+.w.w-discord-bar[data-discord-bar-background="theme"]:is([data-widget-surface="cards"], [data-widget-surface="seamless"], [data-widget-surface="flat"]) { background: var(--tile-card); }
+/* a colour of your own is the one thing the bar is set to show: it also wins over a theme's own tiles (Neumorphism's
+   flat and raised cards) */
+.w.w-discord-bar[data-discord-bar-background="custom"]:not([data-widget-surface="borderless"]) {
+  --dcb-ring: rgba(var(--discord-bar-bg-rgb), var(--tile-fill, 1));
+  background: var(--dcb-ring) !important;
+}
+/* text that reads on the colour: light on a dark one, dark on a light one, whatever the theme's own text colour is */
+.w-discord-bar[data-discord-bar-background="custom"][data-discord-bar-ink="light"] { color: #fff; }
+.w-discord-bar[data-discord-bar-background="custom"][data-discord-bar-ink="dark"] { color: #111; }
 .w-discord-bar[hidden] { display: none; }
 .w-discord-bar .empty { color: rgba(255, 255, 255, .8); }
+.w-discord-bar[data-discord-bar-background] .empty { color: var(--muted); }
+.w-discord-bar[data-discord-bar-background="custom"][data-discord-bar-ink] .empty { color: inherit; opacity: .8; }
 .dcb { height: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 16px; padding: 0 18px; }
 .dcb-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .dcb-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -1551,15 +1597,18 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
 .dcb-chip { flex: none; display: inline-flex; align-items: center; gap: 7px; padding-block: 3px; padding-inline: 3px 11px; border-radius: 999px; background: rgba(0, 0, 0, .25); font-size: 14px; }
 .dcb-av { flex: none; width: 26px; height: 26px; border-radius: 50%; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; background: #3b3f4a; font-size: 11px; font-weight: 700; color: #fff; }
 .dcb-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.dcb-chip.speaking .dcb-av, .dcb-av.speaking { box-shadow: 0 0 0 2px #5865f2, 0 0 0 4px #23a55a; }
+.dcb-chip.speaking .dcb-av, .dcb-av.speaking { box-shadow: 0 0 0 2px var(--dcb-ring), 0 0 0 4px #23a55a; }
 .dcb-stack { display: none; align-items: center; }
-.dcb-stack .dcb-av { border: 2px solid #5865f2; margin-inline-start: -8px; }
+.dcb-stack .dcb-av { border: 2px solid var(--dcb-ring); margin-inline-start: -8px; }
 .dcb-stack .dcb-av:first-child { margin-inline-start: 0; }
 .dcb-btns { flex: none; display: flex; gap: 8px; }
 .dcb-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 54px; padding: 0 18px; border-radius: 999px; border: none; background: rgba(0, 0, 0, .28); color: #fff; font: inherit; font-size: 15px; font-weight: 600; white-space: nowrap; }
 .dcb-btn .ico { width: 22px; height: 22px; flex: none; }
 .dcb-btn.on { background: #fff; color: #da373c; }
 .dcb-btn.leave { background: #da373c; }
+/* On the theme's own tile the buttons take the theme's colours: white on a dark fill was about 2:1 on the white theme */
+.w-discord-bar[data-discord-bar-background="theme"] .dcb-btn:not(.on):not(.leave):not(.live) { background: var(--card-hi); color: var(--text); }
+.w-discord-bar[data-discord-bar-background="theme"] .dcb-btn.on { box-shadow: inset 0 0 0 1px var(--line); } /* a white button on a white tile */
 .dcb-btn:disabled { opacity: .6; }
 .dcb-btn.busy { opacity: .55; }
 .dcb-btn:active { transform: scale(.95); }
@@ -1568,7 +1617,7 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
 .dcb-sub { font-size: 13px; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dcb-btn { position: relative; }
 .dcb-btn.share.live { background: #f23f43; }
-.dcb-dot { position: absolute; top: 2px; inset-inline-end: 2px; width: 12px; height: 12px; border-radius: 50%; background: #f23f43; box-shadow: 0 0 0 2px #5865f2; }
+.dcb-dot { position: absolute; top: 2px; inset-inline-end: 2px; width: 12px; height: 12px; border-radius: 50%; background: #f23f43; box-shadow: 0 0 0 2px var(--dcb-ring); }
 /* less room: Sound goes first, then Chat, then Stop (Mic and Leave stay) */
 @container (max-width: 640px) { .dcb-btns.n5 .dcb-btn.deafen { display: none; } }
 @container (max-width: 560px) { .dcb-btns.n4 .dcb-btn.deafen, .dcb-btns.n5 .dcb-btn.chat { display: none; } .dcb-sub { display: none; } }
@@ -1601,7 +1650,11 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
 @container (min-height: 200px) {
   .dcb { flex-direction: column; align-items: stretch; justify-content: flex-start; padding: 14px 16px; gap: 10px; }
   .dcb-info { flex: 1; min-height: 0; }
-  .dcb-chips { flex-wrap: wrap; }
+  .dcb-head { flex: none; }
+  .dcb-chips { display: flex; align-self: stretch; align-content: flex-start; flex-wrap: wrap; min-height: 0; overflow: auto; padding: 4px; }
+  .dcb-chip { box-sizing: border-box; max-width: 100%; }
+  .dcb-chip > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dcb-stack { display: none; }
   .dcb-btns { width: 100%; }
   .dcb-btn { flex: 1; width: auto; height: 50px; border-radius: 14px; padding: 0 8px; }
 }
@@ -1815,6 +1868,12 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
 .bb-info { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bb-temps { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--muted); font-size: 12px; }
 .bb-temps b { color: var(--text); font-weight: 600; }
+/* the printer's camera: the picture takes the room the card has left, with the reason under it when there is none */
+.bb-cam { position: relative; flex: 1 1 0; min-height: 36px; border-radius: 10px; overflow: hidden; background: rgba(255, 255, 255, .05); }
+.bb-cam-img { width: 100%; height: 100%; object-fit: cover; display: none; }
+.bb-cam-img.on { display: block; }
+.bb-cam-note { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 6px; text-align: center; font-size: 11px; line-height: 1.3; color: var(--muted); }
+.bb-cam-note[hidden] { display: none; }
 .w-slack { padding: 9px 12px; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
 .sl-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 8px; font-size: 13px; }
 .sl-kind { color: var(--cpu); font-weight: 700; text-align: center; }
@@ -2012,6 +2071,36 @@ button.tb-row { cursor: pointer; }
 .ws-down .ws-detail { color: var(--err); font-weight: 600; }
 .w-websites.ws-alert .w-sub { color: var(--err); font-weight: 600; }
 @container (max-height: 90px) { .w-websites .ws-list { gap: 2px; } .w-websites .ws-up .ws-detail { display: none; } .w-websites .ws-down .ws-detail { max-width: 100%; font-size: 10px; } }
+/* Jellyfin: rows for what is playing, posters for the two lists, one scroll for all of it */
+.w-jellyfin { padding: 9px 12px; }
+.jf-body { height: 100%; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; touch-action: pan-x pan-y; scrollbar-width: none; }
+.jf-body::-webkit-scrollbar { display: none; }
+.jf-section { flex: none; display: flex; flex-direction: column; gap: 6px; }
+.jf-note { flex: 1 0 auto; }
+.jf-playing { display: grid; gap: 8px 16px; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); }
+.jf-now { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.jf-now .jf-poster { flex: none; width: 46px; }
+.jf-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.jf-title { font-size: 14px; font-weight: 600; }
+.jf-title, .jf-sub, .jf-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jf-name { font-size: 11px; line-height: 1.2; }
+.jf-sub { font-size: 10px; line-height: 1.25; color: var(--muted); }
+.jf-sub:empty { display: none; }
+.jf-now .jf-sub { font-size: 11px; }
+.jf-time { display: flex; align-items: center; gap: 8px; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.jf-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(clamp(54px, 20cqh, 96px), 1fr)); }
+.jf-tile { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.jf-poster { position: relative; width: 100%; aspect-ratio: 2 / 3; border-radius: 7px; overflow: hidden; display: grid; place-items: center; background: var(--card-hi); border: 1px solid var(--line); }
+.jf-poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* without aspect-ratio (Chromium before 88) the poster is as tall as the initials: a spacer in the same grid cell makes it 2:3 */
+@supports not (aspect-ratio: 1) {
+  .jf-poster::before { content: ''; grid-area: 1 / 1; padding-bottom: 150%; }
+  .jf-poster > .jf-initials { grid-area: 1 / 1; }
+}
+.jf-initials { font-size: 15px; font-weight: 800; color: var(--dim); }
+.jf-bar { flex: 1; min-width: 0; height: 4px; border-radius: 4px; overflow: hidden; background: var(--line); }
+.jf-bar i { display: block; height: 100%; background: var(--cpu); }
+.jf-poster .jf-bar { position: absolute; z-index: 1; inset: auto 0 0 0; border-radius: 0; background: rgba(0, 0, 0, .6); }
 
 /* ---------- Computer time (widgets/computer-time.js): the total, the top apps as bars and the last 7 days as columns ---------- */
 .w-computer-time { --q: #60a5fa; padding: 9px 12px; display: flex; flex-direction: column; gap: 4px; }
@@ -2383,21 +2472,17 @@ body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s e
 .q-dot.active { background: var(--accent, #2dd4bf); transform: scale(1.3); }
 .q-card.q-card-compact { padding: 8px 10px; }
 .q-card.q-card-compact .q-head { margin-bottom: 2px; }
-.q-rings.q-rings-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  grid-template-rows: auto auto;
-  gap: 6px 14px;
-  align-content: center;
-  justify-content: center;
-  padding: 2px 0;
-}
-.q-rings-grid .q-ring { width: 100%; justify-content: center; }
-.q-rings-grid .q-dial { width: 86px; height: 86px; width: min(34cqh, 86px); height: min(34cqh, 86px); }
-.q-rings-grid .q-pct { font-size: 22px; font-size: min(10cqh, 22px); }
-.q-rings-grid .q-label { font-size: 11px; font-weight: 600; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.q-rings-grid .q-reset { font-size: 10px; color: var(--dim); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.q-rings-grid .q-pace { display: none; }
+/* Four or more limits: a two-column grid of rings, each a column of its dial and one line of label and reset time. */
+.q-rings.q-rings-grid { grid-template-rows: none; grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 6px 14px; padding: 2px 0; }
+.q-rings-grid .q-ring { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.q-rings-grid .q-dial { flex: 1 1 0; }
+.q-rings-grid .q-meta { padding-top: 2px; }
+.q-rings-grid :is(.q-label, .q-reset) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.q-rings-grid .q-label { font-size: 1em; }
+.q-rings-grid .q-reset { font-size: .92em; color: var(--dim); }
+.q-rings-grid :is(.q-left, .q-pace) { display: none; }
+/* a wide, short card fits them all in one row */
+@container (min-aspect-ratio: 2 / 1) { .q-rings.q-rings-grid { grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); } }
 .q-grid { position: relative; }
 
 /* ---------- GPU details ---------- */

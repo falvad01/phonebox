@@ -56,6 +56,14 @@ public class ConfigTests
         finally { File.Delete(path); }
     }
 
+    [Fact]
+    public void InvalidArtworkOriginDoesNotDiscardOtherSettings()
+    {
+        var config = Load("""{"mediaArtworkOrigin":false,"nvidiaSmi":false}""");
+        Assert.Null(config.MediaArtworkOrigin);
+        Assert.False(config.NvidiaSmi);
+    }
+
     [Theory]
     [InlineData("{}", 8085)]
     [InlineData("""{"libreHardwareMonitorPort": 18085}""", 18085)]
@@ -1214,6 +1222,27 @@ public class ConfigConcurrencyTests
             Thread.Sleep(20);
             Assert.Null(s.Save(With(s, c => c.Night.Start = "02:22"), null));        // scripts and backups send no version
             Assert.Equal("02:22", s.Get().Night.Start);
+        }
+        finally { File.Delete(path); File.Delete(path + ".bak"); }
+    }
+
+    [Theory]
+    [InlineData("{}", "bytes")]
+    [InlineData("""{"networkSpeedUnit":"bits"}""", "bits")]
+    [InlineData("""{"networkSpeedUnit":"bytes"}""", "bytes")]
+    [InlineData("""{"networkSpeedUnit":"unknown"}""", "bytes")]
+    [InlineData("""{"networkSpeedUnit":true}""", "bytes")]
+    [InlineData("""{"networkSpeedUnit":null}""", "bytes")]
+    public void NetworkSpeedUnitSurvivesSaveAndReachesThePanel(string display, string expected)
+    {
+        var (store, path) = NewStore();
+        try
+        {
+            Assert.Null(store.Save("{\"display\":" + display + "}"));
+            var saved = new ConfigStore(path).Get();
+            Assert.Equal(expected, saved.Display.NetworkSpeedUnit);
+            var publicConfig = JsonSerializer.SerializeToElement(saved.ToPublic(), ConfigStore.WriteOpts);
+            Assert.Equal(expected, publicConfig.GetProperty("display").GetProperty("networkSpeedUnit").GetString());
         }
         finally { File.Delete(path); File.Delete(path + ".bak"); }
     }

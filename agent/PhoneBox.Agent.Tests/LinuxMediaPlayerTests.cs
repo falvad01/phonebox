@@ -4,6 +4,21 @@ using Xunit;
 /// <summary>Which MPRIS player Now Playing shows and controls on Linux, from <c>playerctl --all-players metadata</c>.</summary>
 public sealed class LinuxMediaPlayerTests
 {
+    [Theory]
+    [InlineData(null, "http://localhost:8096/Items/123/Images/Primary", false)]
+    [InlineData(" http://LOCALHOST:8096/ ", "http://localhost:8096/Items/123/Images/Primary?width=300", true)]
+    [InlineData("http://localhost:8096", "https://localhost:8096/art", false)]
+    [InlineData("http://localhost:8096", "http://localhost:8765/art", false)]
+    [InlineData("http://localhost:8096", "http://127.0.0.1:8096/art", false)]
+    [InlineData("http://localhost:8096", "http://user@localhost:8096/art", false)]
+    [InlineData("http://localhost:8096?token=secret", "http://localhost:8096/art", false)]
+    [InlineData("file:///tmp/art.jpg", "file:///tmp/art.jpg", false)]
+    public void OnlyTheConfiguredArtworkOriginIsTrusted(string? configured, string url, bool expected)
+    {
+        var origin = ConfigStore.NormalizeMediaArtworkOrigin(configured);
+        Assert.Equal(expected, MediaMonitor.IsTrustedArtOrigin(url, origin));
+    }
+
     private static string Line(string instance, string status, string title, string name) =>
         $"{instance}\t{status}\t{title}\tArtist\tAlbum\t1000000\t200000000\thttps://example.com/a.jpg\t{name}";
 

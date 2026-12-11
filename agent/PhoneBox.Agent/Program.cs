@@ -112,6 +112,7 @@ builder.Services.AddSingleton(sp => new IosUsbBridge(
 builder.Services.AddHostedService(sp => sp.GetRequiredService<IosUsbBridge>());
 builder.Services.AddSingleton<SpotifyControl>();
 builder.Services.AddSingleton<PlexControl>();
+builder.Services.AddSingleton<JellyfinMonitor>();
 builder.Services.AddSingleton<ControlDeck>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ControlDeck>());
 builder.Services.AddSingleton<PushStore>();
@@ -177,6 +178,7 @@ AddMonitor<MqttConnection>(builder.Services);
 AddMonitor<KlipperMonitor>(builder.Services);
 AddMonitor<GitHubStars>(builder.Services);
 AddMonitor<BambuMonitor>(builder.Services);
+builder.Services.AddSingleton<BambuCamera>();
 AddMonitor<OctoPrintMonitor>(builder.Services);
 AddMonitor<WebsiteMonitor>(builder.Services);
 AddMonitor<TrelloMonitor>(builder.Services);
@@ -508,6 +510,7 @@ app.MapGet("/api/settings", (HttpRequest req, ConfigStore cfg, HttpResponse res)
     BambuConfig.Redact(settings); // and each Bambu printer's access code: "accessCodeSet" instead
     OctoPrintConfig.Redact(settings); // and each OctoPrint printer's API key: "apiKeySet" instead
     TrelloConfig.Redact(settings); // and the Trello key and token: "keySet" and "tokenSet" instead
+    JellyfinConfig.Redact(settings); // and the Jellyfin API key: "apiKeySet" instead
     res.Headers["X-Config-Version"] = version.ToString(CultureInfo.InvariantCulture);
     return Results.Text(settings.ToJsonString(ConfigStore.WriteOpts), "application/json; charset=utf-8");
 });
@@ -541,13 +544,18 @@ app.MapPut("/api/settings", async (HttpRequest req, ConfigStore cfg, ControlDeck
     // after the stored keys are back in: a webhook key equal to a Wi-Fi key that was left out counts too
     if (LanKeysShared(body))
         return Results.BadRequest(new { error = "The Wi-Fi key and the webhook key must be different: make a new key for one of them" });
-    // the page never has the MQTT password, the Slack token, the Ollama key or the printers' keys and codes: a save without one keeps it
-    // (a printer's only for the printer at the address it was saved for), an empty one removes it
+    // the page never has the MQTT password, the Slack token, the Ollama or Jellyfin key or the printers' keys and codes: a save without one keeps it
+    // (a printer's or Jellyfin's only for the address it was saved for), an empty one removes it
     if (ConfigStore.KeepWriteOnly(proposed, current))
         body = JsonSerializer.Serialize(proposed, ConfigStore.WriteOpts);
     // a typed site that cannot be used must not be dropped on save: report it while the user can still fix it
     if (WebsiteConfig.Invalid(proposed?.Websites) is { } siteError)
         return Results.BadRequest(new { error = siteError });
+    if (JellyfinConfig.Invalid(proposed?.Jellyfin, current.Jellyfin) is { } jellyfinError)
+        return Results.BadRequest(new { error = jellyfinError });
+    if (proposed?.MediaArtworkOrigin is { } artOrigin && !string.IsNullOrWhiteSpace(artOrigin)
+        && ConfigStore.NormalizeMediaArtworkOrigin(artOrigin) is null)
+        return Results.BadRequest(new { error = "Enter an HTTP(S) artwork server origin with only a scheme, host and optional port." });
     if (ComputerTimeConfig.Invalid(proposed?.ComputerTime) is { } timeError)
         return Results.BadRequest(new { error = timeError });
     if (proposed?.Steam is { } steam)
@@ -934,6 +942,18 @@ app.MapGet("/api/bambu", (BambuMonitor bambu, ConfigStore cfg) =>
     Results.Json(new { enabled = cfg.Get().Bambu.Enabled, printers = bambu.Snapshot() }));
 app.MapPost("/api/bambu/test", async (BambuPrinter body, ConfigStore cfg, CancellationToken ct) =>
     Results.Json(await BambuMonitor.TestAsync(BambuConfig.ForTest(body, cfg.Get().Bambu), ct)));
+// A printer's camera: the latest picture ffmpeg pulls from the printer's own stream on the local network, for the Bambu
+// printer widget with its camera option on. Pulling a camera starts with these requests and stops a few seconds after the
+// last one; without a fresh picture the answer is a state, never an older picture. The address and the access code stay on
+// this computer.
+app.MapGet("/api/bambu/camera", (string? widget, string? printer, string? fresh, HttpRequest req, HttpResponse res, BambuCamera cameras) =>
+{
+    var (status, jpeg, state) = cameras.Frame(req.Headers["X-PhoneBox-Device"].ToString(), widget, printer, fresh is "true" or "1");
+    res.Headers.CacheControl = "no-store";
+    res.Headers["X-Content-Type-Options"] = "nosniff";
+    if (status == 204) return Results.NoContent();
+    return jpeg is null ? Results.Json(new { state }, statusCode: status) : Results.Bytes(jpeg, "image/jpeg");
+});
 // OctoPrint printers: each printer's name, the connection's state and its last state, for the OctoPrint printer widget
 // (never the address or the API key). The test, which asks the address typed in Settings, stays local.
 app.MapGet("/api/octoprint", (OctoPrintMonitor octo, ConfigStore cfg) =>
@@ -962,6 +982,22 @@ app.MapPost("/api/trello/open", (string? id, string? page, string? widget, Trell
     trello.Open(id, page, widget) is { } error ? Results.BadRequest(new { error }) : Results.Ok(new { ok = true }));
 app.MapPost("/api/websites/test", async (WebsiteSite body, CancellationToken ct) =>
     Results.Json(await WebsiteMonitor.TestAsync(body, ct)));
+// Jellyfin widget: titles, progress, who is playing on what, and poster ids; never the address, the key or a user's id.
+// The server is asked only while an enabled page shows the widget (JellyfinMonitor). The test, which asks the server typed
+// in Settings for its users, stays local.
+app.MapGet("/api/jellyfin", async (JellyfinMonitor jellyfin, HttpResponse res, CancellationToken ct) =>
+{
+    res.Headers.CacheControl = "no-store";
+    return Results.Json(await jellyfin.Snapshot(ct));
+});
+// A poster of an item in the answer above, by its id; any other id is not found, so the phone can't fetch anything else
+app.MapGet("/api/jellyfin/poster", async (string? id, JellyfinMonitor jellyfin, HttpResponse res, CancellationToken ct) =>
+{
+    res.Headers.CacheControl = "no-store";
+    return await jellyfin.Poster(id, ct) is { } img ? Results.File(img.Data, img.Type) : Results.NotFound();
+});
+app.MapPost("/api/jellyfin/test", async (JellyfinConfig body, JellyfinMonitor jellyfin, CancellationToken ct) =>
+    Results.Json(await jellyfin.Test(body, ct)));
 // Computer time: the totals and top apps one widget shows. The whole list of recorded apps and Clear are for Settings and stay local.
 app.MapGet("/api/computer-time", (string? widget, HttpRequest req, ComputerTime time) =>
 {

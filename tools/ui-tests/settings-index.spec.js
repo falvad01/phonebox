@@ -247,6 +247,36 @@ async function openOn(page, os, hash) {
     await loadInfo();
   }, os);
 }
+test('the trusted artwork server setting is offered on Linux', async ({ page }) => {
+  const row = page.locator('#nav a[data-slug="mediaArtwork"]');
+  await openOn(page, 'linux', '#s/layout');
+  await expect(row).toBeVisible();
+  await row.click();
+  await expect(page.getByLabel('Trusted artwork server')).toBeVisible();
+  await openOn(page, 'macos', '#s/layout');
+  await expect(row).toBeHidden();
+});
+
+test('an artwork address that blocks Save is opened so its message can be seen', async ({ page }) => {
+  await openOn(page, 'linux', '#s/data/mediaArtwork');
+  await page.getByLabel('Trusted artwork server').fill('not a url');
+  // another setting is open when Save is pressed: the artwork one is hidden then
+  await page.evaluate(() => { location.hash = '#s/data/weather'; });
+  await expect(card(page, 'weather')).toBeVisible();
+  await expect(page.getByLabel('Trusted artwork server')).toBeHidden();
+  await page.locator('#save').click();
+  await expect(page.getByLabel('Trusted artwork server')).toBeVisible();
+  await expect(page).toHaveURL(/#s\/data\/mediaArtwork$/);
+});
+
+test('a direct artwork settings link opens after Linux is detected', async ({ page }) => {
+  await page.goto('/settings/#s/data/mediaArtwork');
+  await expect(card(page, 'weather')).toBeVisible();
+  await openOn(page, 'linux', '#s/data/mediaArtwork');
+  await expect(page.getByLabel('Trusted artwork server')).toBeVisible();
+  await expect(card(page, 'weather')).toBeHidden();
+});
+
 test('a card this system does not have keeps no row, and its link opens one that is here', async ({ page }) => {
   // loadInfo() hides the cards that only exist on one system: the phone mic and the Corsair reader are Windows only
   await openOn(page, 'linux', '#s/device/display');

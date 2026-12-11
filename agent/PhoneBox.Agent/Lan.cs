@@ -174,6 +174,8 @@ public static class Lan
         || path == "/api/github-stars"
         // the Bambu printer widget: the printers' names, connection states and reports (read-only; /api/bambu/test stays local)
         || path == "/api/bambu"
+        // a printer's camera: the picture of the printer a Bambu widget names (the address and the code stay on the computer)
+        || path == "/api/bambu/camera"
         // the OctoPrint printer widget: the printers' names, connection states and print states (read-only; /api/octoprint/test stays local)
         || path == "/api/octoprint"
         // the Website status widget: each site's id, name and last result (read-only; never the address; /api/websites/test stays local)
@@ -181,6 +183,9 @@ public static class Lan
         // the Task board widget: card titles, due dates, board, list and label names (read-only; never the key, the token or a
         // link), and opening a card on the PC by id, which the agent checks against the widget's own option and its own list
         || path == "/api/trello" || path == "/api/trello/open"
+        // the Jellyfin widget: titles, progress and who plays on what (read-only; never the address or the key), and a poster
+        // by an id from that answer, so the phone never talks to the server itself; /api/jellyfin/test stays local
+        || path == "/api/jellyfin" || path == "/api/jellyfin/poster"
         // the Computer time widget: the totals and the top apps' names that one widget shows (read-only; off unless switched
         // on in Settings). The list of all recorded apps and Clear, /api/computer-time/apps and /clear, stay local
         || path == "/api/computer-time"

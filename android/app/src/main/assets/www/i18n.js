@@ -211,6 +211,9 @@
       'w.spectrum.unavailable': 'Can’t capture PC audio (Windows, or Linux with Show sound levels on Linux turned on)',
       'w.spectrum.save': 'Save this page to see PC audio',
       's.photos.title': 'Photo frame',
+      's.mediaArt.title': 'Now playing artwork',
+      's.mediaArt.origin': 'Trusted artwork server',
+      's.mediaArt.hint': 'Allow PhoneBox to fetch the artwork your player reports from this server. Enter its scheme, host and port. Leave empty to allow only public HTTP(S) sources.',
       's.photos.hint': 'For the Photo frame widget: a folder of photos on this computer. A synced OneDrive, Dropbox or iCloud folder works too; photos that are only in the cloud are skipped. On Windows and macOS large photos are scaled down here before they go to the phone, and the path stays on this computer.',
       's.photos.folder': 'Photo folder (full path)',
       's.photos.subfolders': 'Include subfolders',
@@ -8006,6 +8009,9 @@
       'w.spectrum.unavailable': 'Не удаётся захватить звук ПК (Windows или Linux с включёнными уровнями звука)',
       'w.spectrum.save': 'Сохраните эту страницу, чтобы видеть звук ПК',
       's.photos.title': 'Фоторамка',
+      's.mediaArt.title': 'Обложки композиций',
+      's.mediaArt.origin': 'Доверенный сервер обложек',
+      's.mediaArt.hint': 'Разрешите PhoneBox загружать с этого сервера обложки, которые передаёт плеер. Укажите протокол, имя хоста и порт. Пустое поле разрешает загрузку по HTTP(S) только с публичных адресов.',
       's.photos.hint': 'Для виджета «Фоторамка»: папка с фотографиями на этом компьютере. Подойдёт и синхронизируемая папка OneDrive, Dropbox или iCloud; фото, которые есть только в облаке, пропускаются. В Windows и macOS большие фото уменьшаются здесь, прежде чем попасть на телефон, а путь остаётся на этом компьютере.',
       's.photos.folder': 'Папка с фото (полный путь)',
       's.photos.subfolders': 'Включая вложенные папки',
@@ -17438,6 +17444,69 @@
   };
   for (const [lang, [pick, all]] of Object.entries(openOnPhonePick)) {
     STRINGS[lang] = Object.assign(STRINGS[lang] || {}, { 's.openOnPhone.pick': pick, 's.openOnPhone.all': all });
+  }
+
+  const networkSpeedUnits = {
+    en: ['Network speed units', 'Bytes per second', 'Bits per second'],
+    tr: ['Ağ hızı birimi', 'Saniyede bayt', 'Saniyede bit'],
+    de: ['Einheit für Netzwerkgeschwindigkeit', 'Byte pro Sekunde', 'Bit pro Sekunde'],
+    fr: ['Unité de débit réseau', 'Octets par seconde', 'Bits par seconde'],
+    es: ['Unidad de velocidad de red', 'Bytes por segundo', 'Bits por segundo'],
+    it: ['Unità di velocità della rete', 'Byte al secondo', 'Bit al secondo'],
+    pt: ['Unidade de velocidade da rede', 'Bytes por segundo', 'Bits por segundo'],
+    'pt-BR': ['Unidade de velocidade da rede', 'Bytes por segundo', 'Bits por segundo'],
+    ro: ['Unitatea pentru viteza rețelei', 'Octeți pe secundă', 'Biți pe secundă'],
+    nl: ['Eenheid voor netwerksnelheid', 'Bytes per seconde', 'Bits per seconde'],
+    pl: ['Jednostka szybkości sieci', 'Bajty na sekundę', 'Bity na sekundę'],
+    ru: ['Единица скорости сети', 'Байты в секунду', 'Биты в секунду'],
+    el: ['Μονάδα ταχύτητας δικτύου', 'Byte ανά δευτερόλεπτο', 'Bit ανά δευτερόλεπτο'],
+    vi: ['Đơn vị tốc độ mạng', 'Byte mỗi giây', 'Bit mỗi giây'],
+    zh: ['网速单位', '字节每秒', '比特每秒'],
+    ja: ['ネットワーク速度の単位', 'バイト毎秒', 'ビット毎秒'],
+    ko: ['네트워크 속도 단위', '초당 바이트', '초당 비트'],
+    id: ['Satuan kecepatan jaringan', 'Bita per detik', 'Bit per detik'],
+    th: ['หน่วยความเร็วเครือข่าย', 'ไบต์ต่อวินาที', 'บิตต่อวินาที'],
+    uk: ['Одиниця швидкості мережі', 'Байти за секунду', 'Біти за секунду'],
+    hi: ['नेटवर्क गति की इकाई', 'बाइट प्रति सेकंड', 'बिट प्रति सेकंड'],
+    cs: ['Jednotka rychlosti sítě', 'Bajty za sekundu', 'Bity za sekundu'],
+    ar: ['وحدة سرعة الشبكة', 'بايت في الثانية', 'بت في الثانية'],
+    'zh-Hant': ['網路速度單位', '位元組／秒', '位元／秒'],
+  };
+  for (const [lang, [label, bytes, bits]] of Object.entries(networkSpeedUnits)) {
+    STRINGS[lang] = Object.assign(STRINGS[lang] || {}, {
+      's.net.speedUnit': label, 's.net.speedUnit.bytes': bytes, 's.net.speedUnit.bits': bits,
+    });
+  }
+
+  // The panel's network rates in bits per second (fmtRate in main.js), in each language's usual spelling
+  // (English has no PANEL table: its literals are the text)
+  const networkBitUnits = {
+    tr: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    de: ['kbit/s', 'Mbit/s', 'Gbit/s', 'bit/s'],
+    fr: ['kbit/s', 'Mbit/s', 'Gbit/s', 'bit/s'],
+    es: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    it: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    pt: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    'pt-BR': ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    ro: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    nl: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    pl: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    ru: ['Кбит/с', 'Мбит/с', 'Гбит/с', 'бит/с'],
+    el: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    vi: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    zh: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    ja: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    ko: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    id: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    th: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    uk: ['Кбіт/с', 'Мбіт/с', 'Гбіт/с', 'біт/с'],
+    hi: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    cs: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    ar: ['Kbit/ث', 'Mbit/ث', 'Gbit/ث', 'bit/ث'],
+    'zh-Hant': ['Kbps', 'Mbps', 'Gbps', 'bps'],
+  };
+  for (const [lang, [kilo, mega, giga, bit]] of Object.entries(networkBitUnits)) {
+    PANEL[lang] = { ...PANEL[lang], Kbps: kilo, Mbps: mega, Gbps: giga, bps: bit };
   }
 
   delete window.PhoneBoxLocaleData;

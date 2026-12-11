@@ -1309,6 +1309,16 @@ class MainActivity : Activity(), SensorEventListener {
             runOnUiThread { startActivity(Intent(this@MainActivity, BridgeActivity::class.java)) }
         }
 
+        /** The panel's overview button on Windows, Linux or offline: opens only the phone's own music setting. */
+        @JavascriptInterface
+        fun openPhoneMedia(key: String) {
+            if (!ok(key)) return
+            runOnUiThread {
+                startActivity(Intent(this@MainActivity, BridgeActivity::class.java)
+                    .putExtra(BridgeActivity.EXTRA_MEDIA_ONLY, true))
+            }
+        }
+
         /**
          * A row of the GitHub widget: opens that pull request in the phone's GitHub app, or its browser without one.
          * The panel passes only the repository and number the agent reported, and the address is built here, so the

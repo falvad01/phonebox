@@ -834,6 +834,30 @@ const dcTake = (page, shown) => {
 W['discord-bar'] = {
   needs: ['tick', 'fast'],
   create(box, { o, page, reflow }) {
+    const renderBackground = () => {
+      const mode = o.backgroundMode;
+      if (mode === 'custom' || mode === 'theme') box.dataset.discordBarBackground = mode;
+      else delete box.dataset.discordBarBackground;
+      if (mode === 'custom') {
+        const colour = typeof o.backgroundColor === 'string' && /^#[0-9a-f]{6}$/i.test(o.backgroundColor)
+          ? o.backgroundColor : '#20232b';
+        const parts = colour.slice(1).match(/../g).map(hex => parseInt(hex, 16));
+        box.style.setProperty('--discord-bar-bg-rgb', parts.join(', '));
+        // the text follows the colour, not the theme: dark on a light colour, light on a dark one (relative luminance)
+        // Only where the colour is what is behind the text: a borderless tile drops it, and at a low Widget fill the page
+        // shows through, so the theme's own text colour stays there.
+        const fill = parseFloat(getComputedStyle(box).getPropertyValue('--tile-fill'));
+        if (box.dataset.widgetSurface === 'borderless' || (fill >= 0 && fill < 0.5)) delete box.dataset.discordBarInk;
+        else {
+          const lin = parts.map((c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); });
+          box.dataset.discordBarInk = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2] > 0.179 ? 'dark' : 'light';
+        }
+      } else {
+        box.style.removeProperty('--discord-bar-bg-rgb');
+        delete box.dataset.discordBarInk;
+      }
+    };
+    renderBackground();
     const callButtons = o.callButtons === true;
     let data = null, lastKey = '', busy = null;
     let share = null, shareBusy = false, shareWaiting = false, shareNext = 0;
@@ -883,6 +907,7 @@ W['discord-bar'] = {
       box.replaceChildren(controls);
     };
     const render = (force = false) => {
+      renderBackground();
       const s = data?.snapshot;
       if (!s?.channelId || !data.enabled || !s.connected) {
         if (canHide) {
@@ -934,12 +959,15 @@ W['discord-bar'] = {
         chatB.addEventListener('click', () => { haptic(); dcOpen('chat'); });
       }
       const btns = [btn('mute'), btn('deafen'), screen, chatB, btn('leave')].filter(Boolean);
+      // a member list scrolled by hand (tall bars) stays where it was when someone joins or leaves
+      const scrolled = box.querySelector('.dcb-chips')?.scrollTop || 0;
       box.replaceChildren(h('div', 'dcb' + (live ? ' live' : ''),
         h('div', 'dcb-info',
           h('div', 'dcb-head', icon('volume-2', 'dcb-vi'), h('b', 'dcb-name', s.channelName || ''), live ? h('span', 'dcb-badge', t('w.discord.live')) : null, here?.guild ? h('span', 'dcb-guild', here.guild) : null),
           h('div', 'dcb-chips', ...chips),
           h('div', 'dcb-stack', ...stack, s.members.length > 5 ? h('span', 'dcb-av dcb-more', '+' + (s.members.length - 5)) : null)),
         h('div', 'dcb-btns n' + btns.length, ...btns)));
+      if (scrolled) { const list = box.querySelector('.dcb-chips'); if (list) list.scrollTop = scrolled; }
     };
     const visible = () => dcVisible(box, page);
     let next = 0, asking = false, shown = false;

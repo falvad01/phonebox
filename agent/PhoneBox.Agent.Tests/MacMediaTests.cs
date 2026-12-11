@@ -309,6 +309,96 @@ public sealed class MacMediaTests
         Assert.NotNull(monitor.Art);
     }
 
+    // Spotify (macOS 27) publishes a new contentItemIdentifier on every play/pause, first without artwork; the artwork
+    // follows ~70 ms later. The picture and its artId must stay the same.
+    [Fact]
+    public void SpotifyPlayPauseKeepsArtworkAndArtId()
+    {
+        var monitor = new MediaMonitor(NullLogger<MediaMonitor>.Instance);
+        var png = Convert.ToBase64String([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
+        var t0 = DateTimeOffset.FromUnixTimeSeconds(1_796_892_452);
+        string Frame(string item, bool playing, bool art)
+        {
+            var artPart = art ? ",\"artworkData\":\"" + png + "\"" : "";
+            return "{\"title\":\"Track\",\"artist\":\"Artist\",\"album\":\"Album\",\"bundleIdentifier\":\"com.spotify.client\","
+                + "\"duration\":382.8,\"elapsedTime\":100,\"playbackRate\":1,\"playing\":" + (playing ? "true" : "false")
+                + ",\"timestamp\":" + t0.ToUnixTimeSeconds() + ",\"contentItemIdentifier\":\"" + item + "\"" + artPart + "}";
+        }
+
+        Assert.Equal(1, monitor.ReadMacSystemMedia(Frame("A", true, true), t0.AddSeconds(1)).Item1!.ArtId);
+        Assert.Equal(1, monitor.ReadMacSystemMedia(Frame("B", false, false), t0.AddSeconds(2)).Item1!.ArtId);
+        Assert.Equal(1, monitor.ReadMacSystemMedia(Frame("B", false, true), t0.AddSeconds(2.1)).Item1!.ArtId);
+        Assert.Equal(1, monitor.ReadMacSystemMedia(Frame("C", true, false), t0.AddSeconds(5)).Item1!.ArtId);
+        Assert.NotNull(monitor.Art);
+    }
+
+    // The first update after a pause can still carry the last play update's ElapsedTime and Timestamp (Spotify: checked);
+    // the position must not fall back to where that update left it.
+    [Fact]
+    public void StalePauseUpdateDoesNotMoveThePositionBack()
+    {
+        var monitor = new MediaMonitor(NullLogger<MediaMonitor>.Instance);
+        var at = DateTimeOffset.FromUnixTimeSeconds(1_796_892_452);
+        string Frame(bool playing, int elapsed, DateTimeOffset published) =>
+            "{\"title\":\"Track\",\"artist\":\"Artist\",\"album\":\"Album\",\"bundleIdentifier\":\"com.spotify.client\","
+            + "\"duration\":382.8,\"elapsedTime\":" + elapsed + ",\"playbackRate\":" + (playing ? 1 : 0)
+            + ",\"playing\":" + (playing ? "true" : "false") + ",\"timestamp\":" + published.ToUnixTimeSeconds()
+            + ",\"contentItemIdentifier\":\"X\"}";
+
+        var playing = monitor.ReadMacSystemMedia(Frame(true, 267, at), at.AddSeconds(54)).Item1!;
+        Assert.InRange(playing.PosMs, 320_500, 321_500);
+        var stalePause = monitor.ReadMacSystemMedia(Frame(false, 267, at), at.AddSeconds(55)).Item1!;
+        Assert.InRange(stalePause.PosMs, 321_500, 322_500);
+        // the stream hands out the same cached update again at the next reading
+        var stalePauseAgain = monitor.ReadMacSystemMedia(Frame(false, 267, at), at.AddSeconds(55.5)).Item1!;
+        Assert.Equal(stalePause.PosMs, stalePauseAgain.PosMs);
+        var realPause = monitor.ReadMacSystemMedia(Frame(false, 322, at.AddSeconds(55)), at.AddSeconds(56)).Item1!;
+        Assert.InRange(realPause.PosMs, 321_500, 322_500);
+    }
+
+    // A pause update with a new ElapsedTime under the previous Timestamp already says where playback stopped: it is not
+    // advanced by the time since the last reading.
+    [Fact]
+    public void PauseUpdateWithNewElapsedTimeUnderOldTimestampIsNotAdvanced()
+    {
+        var monitor = new MediaMonitor(NullLogger<MediaMonitor>.Instance);
+        var at = DateTimeOffset.FromUnixTimeSeconds(1_796_892_452);
+        string Frame(bool playing, int elapsed) =>
+            "{\"title\":\"Track\",\"artist\":\"Artist\",\"album\":\"Album\",\"bundleIdentifier\":\"com.spotify.client\","
+            + "\"duration\":382.8,\"elapsedTime\":" + elapsed + ",\"playbackRate\":" + (playing ? 1 : 0)
+            + ",\"playing\":" + (playing ? "true" : "false") + ",\"timestamp\":" + at.ToUnixTimeSeconds() + "}";
+
+        monitor.ReadMacSystemMedia(Frame(true, 267), at.AddSeconds(54));
+        var paused = monitor.ReadMacSystemMedia(Frame(false, 322), at.AddSeconds(55)).Item1!;
+        Assert.Equal(322_000, paused.PosMs);
+        var pausedAgain = monitor.ReadMacSystemMedia(Frame(false, 322), at.AddSeconds(56)).Item1!;
+        Assert.Equal(322_000, pausedAgain.PosMs);
+    }
+
+    // Without the content item id, two Spotify tracks of the same name are still told apart by artist and album: the
+    // next one asks the player for its position and does not keep the previous track's cover.
+    [Fact]
+    public void SpotifySameTitleNextTrackIsANewTrack()
+    {
+        var monitor = new MediaMonitor(NullLogger<MediaMonitor>.Instance);
+        var png = Convert.ToBase64String([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
+        long playerPosition = 90_000;
+        monitor.AppPosition = _ => playerPosition;
+        var t0 = DateTimeOffset.FromUnixTimeSeconds(1_796_892_452);
+        string Frame(string artist, bool art) =>
+            "{\"title\":\"Intro\",\"artist\":\"" + artist + "\",\"album\":\"Album\",\"bundleIdentifier\":\"com.spotify.client\","
+            + "\"duration\":200,\"elapsedTime\":0,\"playbackRate\":1,\"playing\":true,\"contentItemIdentifier\":\"" + artist + "\""
+            + (art ? ",\"artworkData\":\"" + png + "\"" : "") + "}";
+
+        var first = monitor.ReadMacSystemMedia(Frame("A", true), t0).Item1!;
+        Assert.Equal(90_000, first.PosMs);
+        Assert.Equal(1, first.ArtId);
+        playerPosition = 2_000;
+        var next = monitor.ReadMacSystemMedia(Frame("B", false), t0.AddSeconds(1)).Item1!;
+        Assert.Equal(2_000, next.PosMs);
+        Assert.Equal(0, next.ArtId);
+    }
+
     // Chromium-based browsers on Linux hand MPRIS a temp file whose six random characters look like an extension (#1216)
     [Theory]
     [InlineData(".org.chromium.Chromium.Wa6XAo", true)]
@@ -372,7 +462,8 @@ public sealed class MacMediaTests
         {
             var monitor = new MediaMonitor(NullLogger<MediaMonitor>.Instance) { AppPosition = _ => null }; // not the Spotify that may be playing here
             var loadArt = typeof(MediaMonitor).GetMethod("LoadArt", BindingFlags.Instance | BindingFlags.NonPublic)!;
-            async Task<AlbumArt?> InvokeLoadArt(string url) => await (Task<AlbumArt?>)loadArt.Invoke(monitor, [url])!;
+            async Task<AlbumArt?> InvokeLoadArt(string url, bool trusted = false) =>
+                await (Task<AlbumArt?>)loadArt.Invoke(monitor, [url, trusted])!;
 
             var validPng = Path.Combine(dir, "cover.png");
             File.WriteAllBytes(validPng, [0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
@@ -417,7 +508,24 @@ public sealed class MacMediaTests
             Assert.Null(await InvokeLoadArt(new Uri(disguisedPng).AbsoluteUri));
 
             // nothing accepts on the listener, so a connection that got through stays queued for Pending() to see
-            Assert.Null(await InvokeLoadArt($"http://127.0.0.1:{port}/art.png").WaitAsync(TimeSpan.FromSeconds(10)));
+            var url = $"http://127.0.0.1:{port}/art.png";
+            Assert.Null(await InvokeLoadArt(url).WaitAsync(TimeSpan.FromSeconds(10)));
+            Assert.False(loopback.Pending());
+
+            async Task<AlbumArt?> LoadTrustedArt(string response)
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                var download = InvokeLoadArt(url, trusted: true);
+                using var client = await loopback.AcceptTcpClientAsync(timeout.Token);
+                var stream = client.GetStream();
+                await stream.ReadAsync(new byte[4096], timeout.Token);
+                await stream.WriteAsync(Encoding.Latin1.GetBytes(response), timeout.Token);
+                return await download;
+            }
+
+            var trusted = await LoadTrustedArt("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 4\r\n\r\n\u0089PNG");
+            Assert.Equal("image/png", trusted?.Mime);
+            Assert.Null(await LoadTrustedArt("HTTP/1.1 302 Found\r\nConnection: close\r\nLocation: /other\r\nContent-Length: 0\r\n\r\n"));
             Assert.False(loopback.Pending());
 
             var t0 = DateTimeOffset.UtcNow;

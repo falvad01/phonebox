@@ -74,7 +74,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .tone-row .btn:disabled { opacity: .55; }
 .ha-row { padding: 8px 0; border-bottom: 1px solid var(--line, rgba(255,255,255,.08)); }
 .ha-row input[type=text] { min-width: 0; }
-.klipper-printer input[type=password], .octoprint-printer input[type=password] { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; outline: none; }
+.klipper-printer input[type=password], .octoprint-printer input[type=password], #jellyfinKey { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; outline: none; }
 #mqttSubs input[aria-invalid="true"] { border-color: var(--danger); }
 
 /* switch */
@@ -722,6 +722,13 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <div class="field" style="margin-top:10px"><label data-i18n="s.net.adapters">Network adapters counted by the network meters</label>
           <div id="netAdapters" class="hint"></div>
           <span class="hint" data-i18n="s.net.hint">None ticked = automatic (the connected Ethernet and Wi-Fi adapters). With a VPN that carries the same traffic, or a reading that looks too high, tick only the adapter you use.</span></div>
+        <div class="field" style="margin-top:10px">
+          <label for="networkSpeedUnit" data-i18n="s.net.speedUnit">Network speed units</label>
+          <select id="networkSpeedUnit" data-bind="display.networkSpeedUnit">
+            <option value="bytes" data-i18n="s.net.speedUnit.bytes">Bytes per second</option>
+            <option value="bits" data-i18n="s.net.speedUnit.bits">Bits per second</option>
+          </select>
+        </div>
       </div>
 
       <div class="card" data-area="data">
@@ -769,6 +776,15 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <div id="feedList"></div>
         <button class="btn sm" id="feedAdd" data-i18n="s.feeds.add">＋ Add a feed</button>
         <button class="btn sm" id="feedImport" style="margin-left:6px" data-i18n="s.feeds.import">＋ Import feeds (OPML / bulk)</button>
+      </div>
+
+      <div class="card" data-area="data" id="mediaArtworkCard" hidden>
+        <h3 data-i18n="s.mediaArt.title">Now playing artwork</h3>
+        <div class="field">
+          <label for="mediaArtworkOrigin" data-i18n="s.mediaArt.origin">Trusted artwork server</label>
+          <input id="mediaArtworkOrigin" type="url" data-bind="mediaArtworkOrigin" placeholder="http://localhost:8096" aria-describedby="mediaArtworkHint" spellcheck="false" autocomplete="off">
+        </div>
+        <p class="hint" id="mediaArtworkHint" data-i18n="s.mediaArt.hint">Allow PhoneBox to fetch the artwork your player reports from this server. Enter its scheme, host and port. Leave empty to allow only public HTTP(S) sources.</p>
       </div>
 
       <div class="card" data-area="data">
@@ -941,6 +957,20 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <div class="field" style="max-width:220px"><label for="websitesEvery" data-i18n="s.websites.every">Check every (seconds, at least 30)</label><input id="websitesEvery" type="number" min="30" max="3600" data-bind="websites.everySec" data-type="int"></div>
         <div id="websitesSites"></div>
         <button class="btn sm" id="websitesAdd" data-i18n="s.websites.add">＋ Add a site</button>
+      </div>
+
+      <div class="card" data-status="jellyfin.enabled" data-area="connections" id="jellyfinCard">
+        <h3 data-i18n="s.jellyfin.title">Jellyfin</h3>
+        <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="jellyfin.enabled" aria-labelledby="jellyfinEnabledLabel"><span></span></label> <span id="jellyfinEnabledLabel" data-i18n="s.jellyfin.enable">Read a Jellyfin server (for the Jellyfin widget)</span></div>
+        <p class="hint" style="margin:0 0 12px" data-i18n="s.jellyfin.hint">Read-only. Make an API key in Jellyfin › Dashboard › API Keys. The address and the key stay on this computer and never reach the phone, and this page never shows the key again. The server is asked only while an enabled page shows the widget. Use https, or http for a server on your local network. See docs/JELLYFIN.md.</p>
+        <div class="grid2">
+          <div class="field"><label for="jellyfinUrl" data-i18n="s.jellyfin.url">Server address</label><input id="jellyfinUrl" type="text" maxlength="2048" spellcheck="false" autocomplete="off" placeholder="http://192.168.1.10:8096"></div>
+          <div class="field"><label for="jellyfinKey" data-i18n="s.octoprint.key">API key</label><input id="jellyfinKey" type="password" maxlength="128" autocomplete="new-password" spellcheck="false">
+            <span class="hint" id="jellyfinKeyAgain" data-i18n="s.jellyfin.keyAgain" hidden>The address changed: enter the API key for this server.</span>
+            <button class="btn sm" id="jellyfinKeyRemove" data-i18n="s.klipper.removeKey" hidden>Remove the saved key</button></div>
+        </div>
+        <div class="row" style="margin-bottom:12px"><button class="btn sm" id="jellyfinConnect" data-i18n="s.jellyfin.connect">Connect and load the users</button><span class="hint" id="jellyfinState" role="status"></span></div>
+        <div class="field" style="max-width:420px"><label for="jellyfinUser" data-i18n="s.jellyfin.user">User for Continue watching and Latest additions</label><select id="jellyfinUser"></select></div>
       </div>
 
       <div class="card" data-status="computerTime.enabled" data-area="data" id="computerTimeCard">
@@ -1505,6 +1535,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
 <script src="../panel/locale-zz-octoprint.js"></script>
 <script src="../panel/locale-zz-websites.js"></script>
 <script src="../panel/locale-zz-trello.js"></script>
+<script src="../panel/locale-zz-jellyfin.js"></script>
 <script src="../panel/locale-zz-computertime.js"></script>
 <script src="../panel/locale-zz-pagepicture.js"></script>
 <script src="../panel/locale-zz-changelog.js"></script>
@@ -1525,6 +1556,8 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
 <script src="../panel/locale-zz-customfont.js"></script>
 <script src="../panel/locale-zz-tab-camera.js"></script>
 <script src="../panel/locale-zz-high-risk-tap.js"></script>
+<script src="../panel/locale-zz-media-artwork.js"></script>
+<script src="../panel/locale-zz-media-source.js"></script>
 <script src="../panel/i18n.js"></script>
 <script src="../panel/appearance.js"></script>
 <script src="../panel/tones.js"></script>
@@ -4230,6 +4263,69 @@ async function renderWebsitesState() {
   } catch (_) {}
 }
 setInterval(renderWebsitesState, 3000);
+// Jellyfin: the key is write-only like the Slack token ("apiKeySet" instead) and the agent keeps it only for the address it
+// was saved for, so the page says when a changed address needs its own. The users are fetched only on request.
+let jellyfinSavedUrl = '';
+let jellyfinUsers = [], jellyfinFor = ''; // the last list, and the address and key it was loaded with (compared in memory only)
+let jellyfinSeq = 0;                      // the newest request: an older answer is dropped
+let jellyfinChosen = 0;                   // counts the choices made in the list, so an answer never reverses a later one
+let jellyfinBusy = 0;                     // the Connect whose "Connecting…" is shown, 0 when none
+const jellyfinConnection = () => JSON.stringify([cfg.jellyfin.url, cfg.jellyfin.apiKey]);
+const jellyfinAddress = (u) => { try { const x = new URL(String(u).trim()); return JSON.stringify([x.origin, x.pathname.replace(/\/+$/, '')]); } catch (_) { return String(u ?? '').trim(); } };
+const jellyfinError = (kind) => t(['config', 'noKey'].includes(kind) ? 's.jellyfin.err.' + kind : 'w.jellyfin.err.'
+  + (['auth', 'notJellyfin', 'notLocal', 'redirect', 'tls'].includes(kind) ? kind : ['dns', 'refused', 'timeout', 'server'].includes(kind) ? 'network' : 'other'));
+function renderJellyfin() {
+  const j = cfg.jellyfin, moved = jellyfinAddress(j.url) !== jellyfinAddress(jellyfinSavedUrl);
+  if (j.apiKey === '') markRemoving(j); // an empty key from Apply JSON is a removal too (with or without apiKeySet), which a typed-then-cleared key keeps
+  const kept = !!j.apiKeySet && j.apiKey !== '';
+  if ($('jellyfinUrl').value.trim() !== (j.url ?? '')) $('jellyfinUrl').value = j.url ?? '';
+  if ($('jellyfinKey').value.trim() !== (j.apiKey ?? '')) $('jellyfinKey').value = j.apiKey ?? '';
+  $('jellyfinKey').placeholder = kept && !moved ? '••••••••' : '';
+  $('jellyfinKeyAgain').hidden = !(kept && moved && !j.apiKey);
+  $('jellyfinKeyRemove').hidden = !kept || moved;
+  if (jellyfinFor !== jellyfinConnection()) { jellyfinUsers = []; jellyfinFor = ''; $('jellyfinState').textContent = ''; }
+  // the chosen user keeps its option even when the last list lacks it (a Revert restores a user that list didn't have)
+  const users = j.userId && !jellyfinUsers.some((u) => u.id === j.userId) ? [...jellyfinUsers, { id: j.userId, name: j.userName || j.userId }] : jellyfinUsers;
+  $('jellyfinUser').replaceChildren(h('option', { value: '' }, t('s.jellyfin.choose')), ...users.map((u) => h('option', { value: u.id }, u.name)));
+  $('jellyfinUser').value = j.userId || '';
+}
+const jellyfinPick = (u) => { cfg.jellyfin.userId = u?.id ?? null; cfg.jellyfin.userName = u?.name ?? null; };
+$('jellyfinUrl').oninput = () => { cfg.jellyfin.url = $('jellyfinUrl').value.trim() || null; jellyfinSeq++; renderJellyfin(); changed(); };
+$('jellyfinKey').oninput = () => {
+  const j = cfg.jellyfin, typed = $('jellyfinKey').value.trim();
+  if (typed) j.apiKey = typed;
+  // emptied again: the stored one stays, unless it was removed first, and then it stays removed
+  else if (j.removing) j.apiKey = '';
+  else delete j.apiKey;
+  jellyfinSeq++; renderJellyfin(); changed();
+};
+$('jellyfinKeyRemove').onclick = () => { markRemoving(cfg.jellyfin); cfg.jellyfin.apiKey = ''; renderJellyfin(); changed(); };
+$('jellyfinUser').onchange = () => { jellyfinChosen++; const o = $('jellyfinUser').selectedOptions[0]; jellyfinPick(o?.value ? { id: o.value, name: o.textContent } : null); changed(); };
+$('jellyfinConnect').onclick = async () => {
+  const form = cfg, conn = jellyfinConnection(), seq = ++jellyfinSeq, chosen = jellyfinChosen;
+  jellyfinBusy = seq;
+  $('jellyfinState').textContent = t('panel.connecting');
+  let r;
+  try {
+    const { url, apiKey } = cfg.jellyfin; // a typed key goes along; otherwise the agent uses the stored one for this address
+    r = await (await fetch('/api/jellyfin/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, apiKey }) })).json();
+  } catch (_) { r = { ok: false, errorKind: 'other' }; }
+  const mine = jellyfinBusy === seq;
+  if (mine) jellyfinBusy = 0;
+  if (form !== cfg) { if (mine) $('jellyfinState').textContent = ''; return; } // Revert or a reload replaced the form
+  // the address or key changed while it was out: the answer is dropped, and so is its "Connecting…" (unless a newer Connect shows it)
+  if (seq !== jellyfinSeq || conn !== jellyfinConnection()) { if (mine) $('jellyfinState').textContent = ''; return; }
+  if (r.ok) {
+    jellyfinUsers = r.users;
+    jellyfinFor = conn;
+    // a user this server doesn't have can't be read; with one user there is nothing to choose
+    const before = cfg.jellyfin.userId || null;
+    jellyfinPick(r.users.find((u) => u.id === before) || (r.users.length === 1 && chosen === jellyfinChosen ? r.users[0] : null));
+    renderJellyfin();
+    changed();
+  }
+  $('jellyfinState').textContent = r.ok ? t('s.jellyfin.connected', { n: r.users.length }) : jellyfinError(r.errorKind);
+};
 
 // Computer time: the recorded apps, longest first; a click adds one to the ignore list (recorded apps go when it is saved)
 let computerTimeApps = null, computerTimeWhy = 'w.loading', computerTimeShown = '', computerTimeAsked = 0; // null: not read, which is not "nothing recorded"
@@ -6127,6 +6223,7 @@ function bindForm() {
     else if (type === 'device-serials' || type === 'stock-symbols' || type === 'lines') el.value = (Array.isArray(v) ? v : []).join('\n');
     else if (type === 'hour12') el.value = v === true || v === 'true' ? 'true' : v === 'auto' ? 'auto' : 'false';
     else if (p === 'display.pixelShiftDistance') el.value = v === 4 || v === 8 ? v : 2;
+    else if (p === 'display.networkSpeedUnit') el.value = v === 'bits' ? 'bits' : 'bytes';
     else el.value = v ?? (p === 'display.widgetFill' ? 100 : '');
     if (p === 'display.widgetFill') $('widgetFillValue').textContent = el.value + '%';
     el.oninput = el.onchange = () => {
@@ -6160,6 +6257,7 @@ function bindForm() {
   renderOctoPrint();
   renderDockerRemotes();
   renderWebsites();
+  renderJellyfin();
   renderComputerTimeApps();
   renderSlack();
   renderTrello();
@@ -6239,6 +6337,7 @@ async function loadInfo() {
     osName = i.os || 'windows';
     if (osName !== osBefore && $('controlSettings')?.childElementCount) renderControlSettings(); // the listening switch is per system
     $('lhmHelp').hidden = osName !== 'windows';
+    $('mediaArtworkCard').hidden = osName !== 'linux';
     const lhm = i.sensors?.lhm;
     const lhmStatus = $('lhmStatus');
     const lhmKey = lhm === 'connected' ? 's.lhm.connected' : lhm === 'unavailable' ? 's.lhm.unavailable' : 's.lhm.checking';
@@ -6253,10 +6352,10 @@ async function loadInfo() {
     $('followComputerLockOption').style.display = osName === 'macos' ? '' : 'none';
     $('bridgeCard').style.display = osName === 'macos' ? '' : 'none';
     refreshIndexStatus(); // the index offers only the settings this system has, so it follows those three lines
-    // a setting that turned out not to exist here (the page opened it a moment ago, before detection) leaves an empty
-    // pane: open the first one its area does have, once, instead of on every refresh of this loop
+    // Platform detection can hide the open card or make the requested card available.
     const shown = document.body.classList.contains('solo') ? document.querySelector('#general .card:not(.solo-off)') : null;
-    if (shown && (shown.hidden || shown.style.display === 'none')) route();
+    if (shown && (shown.hidden || shown.style.display === 'none'
+      || (osName !== osBefore && shown.dataset.slug !== currentRoute().slug))) route();
     $('bridgeRefused').hidden = !(osName === 'macos' && i.bridgeRefused);
     $('adbFound').textContent = i.adb ? t('s.conn.adbFound', { path: i.adb }) : t('s.conn.adbNotFound') + ' — ' + ({ linux: 'sudo apt install adb', macos: 'brew install android-platform-tools' }[osName] || 'winget install Google.PlatformTools');
     $('appMissing').hidden = !(i.appMissing && i.appMissing.length);
@@ -6348,6 +6447,7 @@ function fillDefaults() {
   cfg.bambu ??= { enabled: false, printers: [] };
   cfg.octoPrint ??= { enabled: false, printers: [] };
   cfg.websites ??= { enabled: false, everySec: 60, sites: [] };
+  cfg.jellyfin ??= { enabled: false };
   cfg.computerTime = { enabled: false, idleMin: 5, ignore: [], ...cfg.computerTime };
   cfg.stocks ??= [];
   cfg.workBuddy = { sessions: false, phoneApprovals: false, onlyWhenAway: false, timeoutSec: 90, alwaysAllow: false, alwaysCountdownSec: 10, showProgress: false, shareSessionTitles: false, progressDetail: 'off', showUsage: false, ...cfg.workBuddy };
@@ -6371,6 +6471,7 @@ async function load({ keepView = false } = {}) {
   else localizeCatalog();
   forgetDeckPics(); // the settings were just re-read: an icon may have been uploaded or removed elsewhere
   forgetPagePics(); // and so may a page's own picture
+  jellyfinSavedUrl = cfg.jellyfin.url || ''; // the address the saved key belongs to
   renderPages(); renderDeck(); renderRules(); renderCalendars(); renderFeeds(); renderCameras(); renderConsole(); renderNetAdapters(); renderCharge(); bindForm();
   // the editors fill in the sections and fields they own (feeds, cameras, an action's "enabled", ...), so the
   // baseline is taken after they ran: otherwise a freshly loaded page already counts as unsaved, and Revert can never
@@ -6400,6 +6501,13 @@ function save() {
 }
 async function doSave() {
   if (!$('lhmHelp').hidden && !$('lhmPort').reportValidity()) return false;
+  if (!$('mediaArtworkCard').hidden && !$('mediaArtworkOrigin').checkValidity()) {
+    // the field may be in a setting that is not open (another one is): it is opened, so its message can be seen
+    const art = $('mediaArtworkCard');
+    if (art.offsetParent === null) { location.hash = `#s/${art.dataset.area}/${art.dataset.slug}`; route(); }
+    $('mediaArtworkOrigin').reportValidity();
+    return false;
+  }
   // a subscription row the agent would drop is not saved: it is marked, and the page says so instead of reloading without it
   const badRow = $('mqttSubs').querySelector('input[aria-invalid="true"]');
   if (badRow) { toast(t('s.mqtt.subBad'), true); badRow.reportValidity(); return false; }

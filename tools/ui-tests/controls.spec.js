@@ -408,6 +408,33 @@ test('the picker is opt-in and hidden for a pinned player', async ({ page }) => 
   await expect(remote.locator('.deck-inline-sources')).toHaveCount(0);
 });
 
+for (const { label, options, track } of [
+  { label: 'default', options: {}, track: 'Midnight Circuit' },
+  { label: 'pinned', options: { showSources: true, player: 'browser' }, track: 'Engineering session' },
+]) {
+  test('Media remote fits playback controls on a 2×2 tile with its title shown (' + label + ')', async ({ page }, testInfo) => {
+    await show(page, 'media-remote', options, { w: 2, h: 2 });
+    const remote = page.locator('.w-media-remote');
+    await expect(remote.locator('> .w-title')).toBeVisible();
+    await expect(remote.locator('.deck-inline-sources')).toHaveCount(0);
+    const trackTitle = remote.locator('.deck-track');
+    await expect(trackTitle).toHaveText(track);
+    const { height, scrollHeight, lineHeight } = await trackTitle.evaluate(el => ({
+      height: el.getBoundingClientRect().height,
+      scrollHeight: el.scrollHeight,
+      lineHeight: parseFloat(getComputedStyle(el).lineHeight),
+    }));
+    expect(Math.abs(height - lineHeight)).toBeLessThanOrEqual(1);
+    expect(scrollHeight).toBeLessThanOrEqual(lineHeight + 1);
+    for (const name of ['Previous track', 'Play or pause', 'Next track']) {
+      const button = remote.getByRole('button', { name, exact: true });
+      await expect(button).toBeEnabled();
+      await expect(button).toBeInViewport({ ratio: 1 });
+    }
+    if (label === 'default') await remote.screenshot({ path: testInfo.outputPath('media-remote-2x2.png'), animations: 'disabled' });
+  });
+}
+
 test('Media remote saves Hide widget title without removing the track or playback controls', async ({ page }) => {
   await show(page, 'media-remote', { title: 'My media controls' }, { w: 2, h: 2 });
   const remote = page.locator('.w-media-remote');

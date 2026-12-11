@@ -175,6 +175,7 @@ Linux musl (như Alpine) không có bản dựng phát hành. Xem [bảng tươn
 | [Máy in Bambu Lab](BAMBU.md) | Kết nối các máy in Bambu Lab trong mạng của bạn và widget máy in Bambu Lab |
 | [Máy in OctoPrint](OCTOPRINT.md) | OctoPi và các máy chủ OctoPrint khác, cùng widget máy in OctoPrint |
 | [Trạng thái trang web](WEBSITES.md) | Kiểm tra các trang web của bạn từ máy tính, widget Trạng thái trang web và quy tắc "một trang web bị sập" |
+| [Jellyfin](JELLYFIN.md) | Kết nối máy chủ Jellyfin và widget Jellyfin: đang phát, xem tiếp và mới thêm gần đây |
 | [Widget Steam](STEAM.md) | Bạn bè trên Steam và hoạt động của bạn bè, cùng khóa Steam Web API |
 | [GitHub Copilot CLI](COPILOT-CLI.md) | Trạng thái của một phiên Copilot CLI trên bảng điều khiển, thông qua các hook của nó và webhook API |
 | [QNAP NAS](QNAP.md) | Chạy agent trong Container Station |

@@ -659,6 +659,40 @@
   const deckSpotify = () => ({ connected: true, current: spotifyTrack(player.track), playing: player.playing,
     queue: TRACKS.map((_, i) => i).filter((i) => i !== player.track).map(spotifyTrack),
     shuffle: spotifyModes.shuffle, repeat: spotifyModes.repeat, liked: spotifyModes.liked.has(player.track) });
+  // Jellyfin: made-up titles in the shape the agent sends them (JellyfinMonitor); ids are 32 hex digits
+  const jfId = (n) => n.toString(16).padStart(32, '0');
+  const JF_USERS = [{ id: jfId(0xa1), name: 'Ada' }, { id: jfId(0xa2), name: 'Linus' }];
+  const jfMovie = (n, title, year, progress = null) => ({ id: jfId(n), title, name: null, season: null, episode: null, year, progress, poster: jfId(n), tag: 'p' + n });
+  const jfEpisode = (n, series, title, name, season, episode, progress = null) => ({ id: jfId(n), title, name, season, episode, year: null, progress, poster: jfId(series), tag: 'p' + series });
+  const jfSame = (a, b) => { const u = (x) => { try { const y = new URL(x); return y.origin + y.pathname.replace(/\/+$/, ''); } catch (_) { return ''; } }; return u(a) === u(b); };
+  // what JellyfinConfig.ParseServer and UsableKey accept: https, or http to a local address or a name; letters and digits
+  const jfServer = (text) => {
+    const s = String(text ?? '').trim();
+    let u;
+    try { u = new URL(s); } catch (_) { return false; }
+    if (!/^https?:\/\//i.test(s) || /[\s?#\\]/.test(s) || s.length > 2048 || u.username || u.password) return false;
+    const ip = /^\[/.test(u.hostname) ? /^\[(::1\]|f[cd]|fe[89ab])/i.test(u.hostname)
+      : !/^[\d.]+$/.test(u.hostname) || /^(127|10|192\.168|169\.254|172\.(1[6-9]|2\d|3[01]))\./.test(u.hostname);
+    return u.protocol === 'https:' || ip;
+  };
+  const jfKey = (key) => /^[a-z0-9]{1,128}$/i.test(String(key).trim());
+  const jfState = (c) => {
+    const none = { errorKind: null, userError: null, playing: [], resume: [], latest: [] };
+    const j = c.jellyfin || { enabled: true, url: 'http://192.168.1.10:8096', apiKey: 'demo', userId: JF_USERS[0].id };
+    const on = shownWidgets(c).filter((w) => w.type === 'jellyfin');
+    if (!j.enabled || !on.length) return { state: 'off', ...none };
+    if (!j.url || !j.apiKey) return { state: 'setup', ...none };
+    const wants = (k) => on.some((w) => w.options?.[k] !== false);
+    const lists = wants('resume') || wants('latest');
+    const userError = !lists ? null : !j.userId ? 'none' : JF_USERS.some((u) => u.id === j.userId) ? null : 'unknown';
+    const position = 1800 + Math.floor(now() / 1000) % 600;
+    return { state: 'ok', errorKind: null, userError,
+      playing: !wants('playing') ? [] : [{ item: jfEpisode(21, 20, 'Harbour Lights', 'The Long Tide', 2, 5, position / 31.2), user: 'Linus', device: 'Living room TV', paused: false, position, duration: 3120 }],
+      resume: !wants('resume') || userError ? [] : [jfMovie(31, 'The Paper Comet', 2023, 62), jfEpisode(42, 40, 'Northern Line', 'Signals', 1, 3, 18), jfEpisode(51, 50, 'Small Gardens', 'Frost', 4, 1)],
+      latest: !wants('latest') || userError ? [] : [jfMovie(61, 'Glass Mountain', 2026), jfEpisode(72, 70, 'Night Ferry', 'Crossing', 1, 8), jfMovie(63, 'A Quiet Orbit', 2025),
+        jfEpisode(22, 20, 'Harbour Lights', 'Low Water', 2, 6), jfMovie(65, 'Seven Lanterns', 2024), jfMovie(66, 'Copper Sky', 2026)] };
+  };
+
   // Plex: queue item ids are digit strings, and a track carries no cover
   const plexId = (i) => String(9000 + i);
   const plexTrack = (i) => ({ id: plexId(i), name: TRACKS[i][0], artist: TRACKS[i][1] });
@@ -1086,6 +1120,25 @@
         name: String(p.name || '').trim() || 'Printer', state: k.enabled === true ? 'connected' : 'off', errorKind: null,
         updated: k.enabled === true ? now() - 2000 - i * 2000 : null, job: k.enabled === true ? jobs[i] || idle : null })) });
     }
+    // Jellyfin: the agent's answer from a made-up server with two users. As in the agent, only the sections a widget on an
+    // enabled page shows are filled, a user is needed for the two lists, and a poster is served only for an id handed out
+    if (path === '/api/jellyfin/test' && method === 'POST') {
+      const sent = parse(body) || {}, stored = (await config()).jellyfin || {};
+      if (!jfServer(sent.url)) return json({ ok: false, errorKind: 'config', users: [] });
+      const key = sent.apiKey ?? (jfSame(sent.url, stored.url) ? stored.apiKey : null);
+      if (!key?.trim()) return json({ ok: false, errorKind: 'noKey', users: [] });
+      if (!jfKey(key)) return json({ ok: false, errorKind: 'auth', users: [] });
+      return json({ ok: true, errorKind: null, users: JF_USERS });
+    }
+    if (path === '/api/jellyfin') return json(jfState(await config()));
+    if (path === '/api/jellyfin/poster') {
+      const s = jfState(await config());
+      const item = [...s.playing.map((p) => p.item), ...s.resume, ...s.latest].find((i) => i.poster && i.poster === q.get('id'));
+      if (!item) return new Response('', { status: 404 });
+      const hue = (parseInt(item.poster.slice(-2), 16) * 47) % 360;
+      return new Response(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300"><rect width="200" height="300" fill="hsl(${hue} 45% 32%)"/><circle cx="${40 + hue / 3}" cy="95" r="60" fill="hsl(${hue + 40} 60% 55%)"/><path d="M0 300V210L70 150l60 60 70-50v140z" fill="hsl(${hue} 50% 18%)"/></svg>`,
+        { headers: { 'Content-Type': 'image/svg+xml' } });
+    }
     // Website status: the agent's last check of each site (made up; never an address). The third one is down
     if (path === '/api/websites/test' && method === 'POST') return json({ ok: true, code: 200, ms: 84, errorKind: null, fingerprint: null });
     // Task board: made-up Trello cards (an overdue one, one due today, one next week, one without a due date)
@@ -1164,6 +1217,25 @@
         { name: 'X2D', state: 'connected', errorKind: null, updated: now() - 2000, job: job('RUNNING', 42, 97, 118, 284, 'Planetary gearbox v3', [219.5, 220, 59.8, 60, 38]) },
         { name: 'A1', state: 'connected', errorKind: null, updated: now() - 5000, job: job('FINISH', 100, 0, 96, 96, 'Cable clips', [32, 0, 30, 0]) },
       ] });
+    }
+    // A printer's camera: the picture the agent would pull from the printer's own stream (made up here)
+    if (path === '/api/bambu/camera') {
+      const c = await config();
+      const w = panelWidget(c, q.get('widget'), 'bambu');
+      if (!w) return json({ error: "this Bambu widget isn't on an enabled page of this phone" }, 404);
+      // only the two camera modes, and only the printer the widget names
+      const mode = String(w.options?.camera || 'off').trim().toLowerCase();
+      if (mode !== 'snapshot' && mode !== 'live') return json({ state: 'off' }, 404);
+      const named = String(w.options?.printer || '').trim();
+      const asked = String(q.get('printer') || '').trim();
+      if (!named || (asked && asked.toLowerCase() !== named.toLowerCase())) return json({ state: 'notFound' }, 404);
+      const name = named;
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">'
+        + '<stop offset="0" stop-color="#1f2937"/><stop offset="1" stop-color="#0b1220"/></linearGradient></defs>'
+        + '<rect width="320" height="180" fill="url(#g)"/><circle cx="160" cy="80" r="34" fill="none" stroke="#2dd4bf" stroke-width="6"/>'
+        + '<circle cx="160" cy="80" r="12" fill="#2dd4bf"/><text x="160" y="152" text-anchor="middle" font-family="system-ui,sans-serif" '
+        + 'font-size="20" font-weight="700" fill="#e5e7eb">' + name.replace(/[<>&]/g, '') + '</text></svg>';
+      return new Response(svg, { status: 200, headers: { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' } });
     }
     // the Steam library as the agent reads it from Steam's files: made-up games, covers drawn below
     if (path === '/api/steam/library') {
@@ -1519,6 +1591,7 @@
     if (path === '/api/catalog') return json(await loadCatalog());
     if (path === '/api/settings') {
       if (method === 'PUT') {
+        const old = (await config()).jellyfin || {}; // read first: nothing is waited for between the version check and the save
         // a save over settings that changed since this page loaded them is refused, as by the agent (X-Config-Version)
         const loaded = headers.get('X-Config-Version');
         if (loaded && +loaded !== cfgVersion()) return json({ error: 'The settings were changed in another tab or window after this one loaded them. Reload the page to see them; the changes made here were not saved.' }, 409);
@@ -1526,11 +1599,22 @@
         if (!c || typeof c !== 'object') return json({ error: 'the settings are not valid JSON' }, 400);
         (c.pages || []).forEach((p, i) => { p.id ||= `page-${i + 1}`; p.title ||= 'Page'; const seen = {}; (p.widgets || []).forEach((w) => { if (!w.id) { const n = (seen[w.type] = (seen[w.type] || 0) + 1); w.id = `${w.type}-${Date.now() % 100000}-${n}`; } }); });
         (c.shortcuts || []).forEach((s, i) => { s.id ||= `shortcut-${i + 1}`; });
+        if (c.jellyfin) { // the key is write-only: left out it is kept, for the same address only, and "" removes it
+          const j = c.jellyfin, turnedOn = j.enabled && !old.enabled; // a stored mistake is refused only when it is turned on
+          j.apiKey = (j.apiKey ?? (jfSame(j.url, old.url) ? old.apiKey : null))?.trim();
+          j.url = j.url?.trim() || null;
+          if (j.url && (turnedOn || j.url !== old.url) && !jfServer(j.url)) return json({ error: 'The Jellyfin address must start with https://, or with http:// for a server on your local network' }, 400);
+          if (j.apiKey && (turnedOn || j.apiKey !== old.apiKey) && !jfKey(j.apiKey)) return json({ error: 'The Jellyfin API key can only have letters and digits' }, 400);
+          if (!j.apiKey) delete j.apiKey;
+          delete j.apiKeySet;
+        }
         store.set('pb-demo-config', c);
         store.set('pb-demo-version', cfgVersion() + 1);
         return json({ version: cfgVersion() });
       }
-      return json(await config(), 200, { 'X-Config-Version': String(cfgVersion()) });
+      const shown = JSON.parse(JSON.stringify(await config()));
+      if (shown.jellyfin) { shown.jellyfin.apiKeySet = !!shown.jellyfin.apiKey; delete shown.jellyfin.apiKey; }
+      return json(shown, 200, { 'X-Config-Version': String(cfgVersion()) });
     }
     if (path === '/api/info') return json({ version: VERSION, os: window.__demoOs || 'windows', sensors: { lhm: 'connected' }, configPath: 'browser storage (demo)', logPath: '—', adb: 'demo', connected: true, devices: ['DEMO0001'], appMissing: [], usbProblem: null, webviewProblem: null });
     // Pairing over Wi-Fi: a placeholder pattern instead of real QR codes (the demo has no agent to pair with)
