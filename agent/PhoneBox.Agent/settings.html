@@ -2977,6 +2977,16 @@ function optionField(w, o, onValChange) {
         const curHost = String(optVal(w, o) || '');
         if (curHost && !seen.has(curHost)) merged.push([curHost, curHost]);
         fill(merged);
+        select.addEventListener('change', () => {
+          const picked = select.value;
+          const curFilter = String(w.options?.filter ?? '').trim();
+          if (!curFilter || /^\[[^\]]+\]$/.test(curFilter)) {
+            w.options ??= {};
+            w.options.filter = picked ? `[${picked}]` : '';
+            const filterInput = $('inspector')?.querySelector('input[data-option-key="filter"]');
+            if (filterInput) filterInput.value = w.options.filter;
+          }
+        });
       }
       return field(select);
     }

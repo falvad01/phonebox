@@ -154,7 +154,8 @@ public sealed class DockerMonitor(ConfigStore config, ILogger<DockerMonitor> log
                     localCli = cli;
                     localFmt = fmt;
                     localOutput = output;
-                    foreach (var c in list)
+                    var taggedLocal = enabledRemotes.Count > 0 ? TagHost(list, "local") : list;
+                    foreach (var c in taggedLocal)
                     {
                         allContainers.Add(c);
                         nextTargets[c.Id] = null;
@@ -263,7 +264,10 @@ public sealed class DockerMonitor(ConfigStore config, ILogger<DockerMonitor> log
                 _stats = mergedStats;
                 var refreshed = new List<DockerContainer>();
                 if (localOutput is not null)
-                    refreshed.AddRange(ParseContainers(localOutput, _stats));
+                {
+                    var parsedLocal = ParseContainers(localOutput, _stats);
+                    refreshed.AddRange(enabledRemotes.Count > 0 ? TagHost(parsedLocal, "local") : parsedLocal);
+                }
                 foreach (var (remote, rOut) in remoteResults)
                     refreshed.AddRange(TagRemote(ParseContainers(rOut, _stats), remote.Name!));
                 _snap = new(true, _snap.Error, SortContainers(refreshed), Now());
@@ -384,12 +388,15 @@ public sealed class DockerMonitor(ConfigStore config, ILogger<DockerMonitor> log
         return [.. args];
     }
 
-    private static IEnumerable<DockerContainer> TagRemote(IEnumerable<DockerContainer> items, string hostLabel) =>
+    private static IEnumerable<DockerContainer> TagHost(IEnumerable<DockerContainer> items, string hostLabel) =>
         items.Select(c => c with
         {
             Host = hostLabel,
             Project = string.IsNullOrWhiteSpace(c.Project) ? $"[{hostLabel}]" : $"[{hostLabel}] {c.Project}"
         });
+
+    private static IEnumerable<DockerContainer> TagRemote(IEnumerable<DockerContainer> items, string hostLabel) =>
+        TagHost(items, hostLabel);
 
     private static IReadOnlyList<DockerContainer> SortContainers(IEnumerable<DockerContainer> items) =>
         items.OrderBy(c => c.State == "running" ? 0 : 1).ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase).ToList();
