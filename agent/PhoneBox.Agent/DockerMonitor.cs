@@ -6,7 +6,7 @@ using System.Text.Json;
 namespace PhoneBox.Agent;
 
 public sealed record DockerContainer(string Id, string Name, string Image, string State, string Status, string? Health,
-    double? Cpu, string? Mem, string? Project);
+    double? Cpu, string? Mem, string? Project, string Host = "local");
 
 public sealed record DockerSnapshot(bool Available, string? Error, IReadOnlyList<DockerContainer> Containers, long Updated);
 
@@ -387,6 +387,7 @@ public sealed class DockerMonitor(ConfigStore config, ILogger<DockerMonitor> log
     private static IEnumerable<DockerContainer> TagRemote(IEnumerable<DockerContainer> items, string hostLabel) =>
         items.Select(c => c with
         {
+            Host = hostLabel,
             Project = string.IsNullOrWhiteSpace(c.Project) ? $"[{hostLabel}]" : $"[{hostLabel}] {c.Project}"
         });
 

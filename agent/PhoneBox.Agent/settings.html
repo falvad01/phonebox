@@ -2963,6 +2963,21 @@ function optionField(w, o, onValChange) {
           fill(ringOn(merged));
         }).catch(() => {});
       }
+      if (o.key === 'host' && w.type === 'docker') {
+        const merged = [['', 'All configured hosts']];
+        if (cfg?.docker?.includeLocal !== false) merged.push(['local', 'Local Docker / Podman']);
+        const seen = new Set(merged.map((c) => c[0]));
+        for (const r of (cfg?.docker?.remotes || [])) {
+          const name = String(r?.name || '').trim();
+          if (name && !seen.has(name)) {
+            seen.add(name);
+            merged.push([name, r.host ? `${name} (${r.host})` : name]);
+          }
+        }
+        const curHost = String(optVal(w, o) || '');
+        if (curHost && !seen.has(curHost)) merged.push([curHost, curHost]);
+        fill(merged);
+      }
       return field(select);
     }
     case 'multi': {

@@ -2088,6 +2088,7 @@ W.ha = {
 W.docker = {
   needs: ['tick'],
   create(box, { o }) {
+    const host = String(o.host || '').toLowerCase();
     const filter = String(o.filter || '').toLowerCase();
     let data = null, open = null, busy = null, lastKey = '';
     const list = h('div', 'dk-list'), head = h('div', 'w-title', o.title || en('Docker'), h('span', 'dk-count'));
@@ -2107,8 +2108,8 @@ W.docker = {
     const load = async () => { try { data = await api('/docker'); } catch (_) {} };
     const render = (force = false) => {
       const snap = data?.snapshot;
-      const matched = (snap?.containers || []).filter((c) => !filter
-        || c.name.toLowerCase().includes(filter) || (c.project || '').toLowerCase().includes(filter));
+      const matched = (snap?.containers || []).filter((c) => (!host || (c.host || 'local').toLowerCase() === host)
+        && (!filter || c.name.toLowerCase().includes(filter) || (c.project || '').toLowerCase().includes(filter)));
       const items = o.stopped === false ? matched.filter((c) => c.state === 'running') : matched;
       const key = JSON.stringify([!!data, snap?.available, snap?.error, snap?.updated === 0, matched.length, items, data?.control, open, busy, box.clientHeight]);
       if (!force && key === lastKey) return;
