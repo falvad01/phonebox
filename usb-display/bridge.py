@@ -219,9 +219,11 @@ class UsbDisplayBridge:
             except Exception as exc:
                 LOG.warning("Bridge loop error: %s", exc)
                 self.status["last_error"] = str(exc)
-                if self.screen.connected and ("WriteFile" in str(exc) or "Serial" in type(exc).__name__ or isinstance(exc, OSError)):
+                err_name = type(exc).__name__
+                err_msg = str(exc)
+                is_serial_err = "Serial" in err_name or "WriteFile" in err_msg or "ClearCommError" in err_msg
+                if is_serial_err:
                     self.screen.close()
-                if not self.screen.connected:
                     self.status["connected"] = False
                     self._force_full = True
                 else:
