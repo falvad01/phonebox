@@ -159,47 +159,51 @@ class TuringScreen:
 
         frame = rgb_image_to_rgb565(image, orientation=orientation)
 
-        if force_full or self._prev_frame is None:
-            self._send_rect(0, 0, NATIVE_WIDTH, NATIVE_HEIGHT, frame)
-            self._ser.flush()
-            self._prev_frame = frame
-            return frame.nbytes
+        try:
+            if force_full or self._prev_frame is None:
+                self._send_rect(0, 0, NATIVE_WIDTH, NATIVE_HEIGHT, frame)
+                self._ser.flush()
+                self._prev_frame = frame
+                return frame.nbytes
 
-        rows_tiles = NATIVE_HEIGHT // TILE_SIZE  # 30
-        cols_tiles = NATIVE_WIDTH // TILE_SIZE   # 20
-        diff = frame != self._prev_frame
-        dirty = diff.reshape(rows_tiles, TILE_SIZE, cols_tiles, TILE_SIZE).any(axis=(1, 3))
-        dirty_count = int(dirty.sum())
+            rows_tiles = NATIVE_HEIGHT // TILE_SIZE  # 30
+            cols_tiles = NATIVE_WIDTH // TILE_SIZE   # 20
+            diff = frame != self._prev_frame
+            dirty = diff.reshape(rows_tiles, TILE_SIZE, cols_tiles, TILE_SIZE).any(axis=(1, 3))
+            dirty_count = int(dirty.sum())
 
-        if dirty_count == 0:
-            return 0
+            if dirty_count == 0:
+                return 0
 
-        if dirty_count > (rows_tiles * cols_tiles * 0.65):
-            self._send_rect(0, 0, NATIVE_WIDTH, NATIVE_HEIGHT, frame)
-            self._ser.flush()
-            self._prev_frame = frame
-            return frame.nbytes
+            if dirty_count > (rows_tiles * cols_tiles * 0.65):
+                self._send_rect(0, 0, NATIVE_WIDTH, NATIVE_HEIGHT, frame)
+                self._ser.flush()
+                self._prev_frame = frame
+                return frame.nbytes
 
-        bytes_sent = 0
-        for ty in range(rows_tiles):
-            row = dirty[ty]
-            if not row.any():
-                continue
-            tx = 0
-            while tx < cols_tiles:
-                if not row[tx]:
-                    tx += 1
+            bytes_sent = 0
+            for ty in range(rows_tiles):
+                row = dirty[ty]
+                if not row.any():
                     continue
-                start_tx = tx
-                while tx < cols_tiles and row[tx]:
-                    tx += 1
-                x = start_tx * TILE_SIZE
-                y = ty * TILE_SIZE
-                w = (tx - start_tx) * TILE_SIZE
-                h = TILE_SIZE
-                self._send_rect(x, y, w, h, frame[y : y + h, x : x + w])
-                bytes_sent += w * h * 2
+                tx = 0
+                while tx < cols_tiles:
+                    if not row[tx]:
+                        tx += 1
+                        continue
+                    start_tx = tx
+                    while tx < cols_tiles and row[tx]:
+                        tx += 1
+                    x = start_tx * TILE_SIZE
+                    y = ty * TILE_SIZE
+                    w = (tx - start_tx) * TILE_SIZE
+                    h = TILE_SIZE
+                    self._send_rect(x, y, w, h, frame[y : y + h, x : x + w])
+                    bytes_sent += w * h * 2
 
-        self._ser.flush()
-        self._prev_frame = frame
-        return bytes_sent
+            self._ser.flush()
+            self._prev_frame = frame
+            return bytes_sent
+        except (serial.SerialException, OSError):
+            self.close()
+            raise
