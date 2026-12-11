@@ -62,3 +62,6 @@ __pycache__/
 
 # Local USB display runtime config
 usb-display/config.json
+
+# Packaged portable builds
+dist/
