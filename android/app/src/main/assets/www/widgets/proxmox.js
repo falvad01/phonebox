@@ -1,6 +1,6 @@
-import { API, PANEL_HEADERS, t, tp, tpv } from '../main.js';
+import { API, PANEL_HEADERS, api, en, h, haptic, t, toast, tp, tpv } from '../main.js';
 import { W } from '../registry.js';
-import { api, en, every, h, haptic, toast } from './helpers.js';
+import { every } from './helpers.js';
 
 function fmtMem(used, total) {
   if (used == null || total == null || total <= 0) return '';
