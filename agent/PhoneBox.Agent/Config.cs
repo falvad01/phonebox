@@ -127,6 +127,8 @@ public sealed class AgentConfig
     public OctoPrintConfig OctoPrint { get; set; } = new();
     /// <summary>Docker / Podman sources (local plus optional remote hosts over TCP, TLS or SSH).</summary>
     public DockerConfig Docker { get; set; } = new();
+    /// <summary>Proxmox VE servers polled over their REST API (off by default).</summary>
+    public ProxmoxConfig Proxmox { get; set; } = new();
     /// <summary>Websites checked with a plain GET for the Website status widget and the "a website is down" rule (off by default). The phone gets their names and results, never their addresses.</summary>
     public WebsiteConfig Websites { get; set; } = new();
 
@@ -1292,6 +1294,7 @@ public sealed partial class ConfigStore(string path)
         kept |= OctoPrintConfig.KeepApiKeys(proposed, current.OctoPrint);
         kept |= TrelloConfig.KeepSecrets(proposed, current.Trello);
         kept |= JellyfinConfig.KeepApiKey(proposed, current.Jellyfin);
+        kept |= ProxmoxConfig.KeepSecrets(proposed, current.Proxmox);
         return kept;
     }
 
@@ -1688,6 +1691,7 @@ public sealed partial class ConfigStore(string path)
         c.Bambu = BambuConfig.Normalized(c.Bambu);
         c.OctoPrint = OctoPrintConfig.Normalized(c.OctoPrint);
         c.Docker = DockerConfig.Normalized(c.Docker);
+        c.Proxmox = ProxmoxConfig.Normalized(c.Proxmox);
         c.Websites = WebsiteConfig.Normalized(c.Websites);
         c.Trello = TrelloConfig.Normalized(c.Trello);
         c.Jellyfin = JellyfinConfig.Normalized(c.Jellyfin);

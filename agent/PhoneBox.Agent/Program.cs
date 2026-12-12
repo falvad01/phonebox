@@ -170,6 +170,7 @@ AddMonitor<UpdateService>(builder.Services);
 AddMonitor<PrivacyMonitor>(builder.Services);
 AddMonitor<CalendarMonitor>(builder.Services);
 AddMonitor<DockerMonitor>(builder.Services);
+AddMonitor<ProxmoxMonitor>(builder.Services);
 AddMonitor<ObsMonitor>(builder.Services);
 AddMonitor<DiscordMonitor>(builder.Services);
 AddMonitor<SteamMonitor>(builder.Services);
@@ -511,6 +512,7 @@ app.MapGet("/api/settings", (HttpRequest req, ConfigStore cfg, HttpResponse res)
     OctoPrintConfig.Redact(settings); // and each OctoPrint printer's API key: "apiKeySet" instead
     TrelloConfig.Redact(settings); // and the Trello key and token: "keySet" and "tokenSet" instead
     JellyfinConfig.Redact(settings); // and the Jellyfin API key: "apiKeySet" instead
+    ProxmoxConfig.Redact(settings); // and each Proxmox server's API token secret: "tokenSecretSet" instead
     res.Headers["X-Config-Version"] = version.ToString(CultureInfo.InvariantCulture);
     return Results.Text(settings.ToJsonString(ConfigStore.WriteOpts), "application/json; charset=utf-8");
 });
@@ -897,6 +899,17 @@ app.MapGet("/api/docker", async (DockerMonitor docker, CancellationToken ct) =>
     Results.Json(new { snapshot = await docker.SnapshotAsync(ct), control = docker.ControlAllowed() }));
 app.MapPost("/api/docker/{id}/{action}", async (string id, string action, DockerMonitor docker) =>
     await docker.ActAsync(id, action) is { } error ? Results.BadRequest(new { error }) : Results.Ok(new { ok = true }));
+
+// Proxmox VE nodes, VMs (QEMU) and LXC containers; start / shutdown / stop / reboot only if a widget allows it.
+app.MapGet("/api/proxmox", async (ProxmoxMonitor proxmox, CancellationToken ct) =>
+    Results.Json(new { snapshot = await proxmox.SnapshotAsync(ct), control = proxmox.ControlAllowed() }));
+app.MapPost("/api/proxmox/test", async (ProxmoxServer server, ProxmoxMonitor proxmox, CancellationToken ct) =>
+{
+    var (ok, message) = await proxmox.TestAsync(server, ct);
+    return ok ? Results.Ok(new { ok = true, message }) : Results.BadRequest(new { error = message });
+});
+app.MapPost("/api/proxmox/{id}/{action}", async (string id, string action, ProxmoxMonitor proxmox) =>
+    await proxmox.ActAsync(id, action) is { } error ? Results.BadRequest(new { error }) : Results.Ok(new { ok = true }));
 
 // Home Assistant (widget): states of the entities the widgets list, and switching those a widget allows.
 app.MapGet("/api/ha/states", async (string? ids, HomeAssistant ha) =>

@@ -12,6 +12,7 @@ import './widgets/basic.js';
 import './widgets/stack.js';
 import './widgets/time.js';
 import './widgets/pc.js';
+import './widgets/proxmox.js';
 import './widgets/sky.js';
 import './widgets/web.js';
 import './widgets/photos.js';
