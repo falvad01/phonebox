@@ -488,7 +488,12 @@ def main() -> None:
     parser.add_argument("--probe", action="store_true", help="Detect screen port and exit")
     args = parser.parse_args()
 
-    logging.basicConfig(level=logging.INFO, format="[%(asctime)s] %(levelname)s %(name)s: %(message)s")
+    log_path = os.path.join(HERE, "bridge.log")
+    logging.basicConfig(
+        level=logging.INFO,
+        format="[%(asctime)s] %(levelname)s %(name)s: %(message)s",
+        handlers=[logging.StreamHandler(), logging.FileHandler(log_path, encoding="utf-8")],
+    )
 
     if args.probe:
         port = find_turing_port()

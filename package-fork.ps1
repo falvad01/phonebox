@@ -1,4 +1,4 @@
-param(
+﻿param(
     [switch]$SkipPublish
 )
 
@@ -77,15 +77,29 @@ $null = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments 
 Write-Host "PhoneBoxAgent iniciado (http://127.0.0.1:8765)" -ForegroundColor Green
 
 if (-not $SkipUsbDisplay) {
-    $python = (Get-Command python -ErrorAction SilentlyContinue).Source
+    $python = $null
+    $candidates = @()
+    $cmdPy = Get-Command python -ErrorAction SilentlyContinue
+    if ($cmdPy -and $cmdPy.Source -notlike "*\WindowsApps\*") { $candidates += $cmdPy.Source }
+    $candidates += Get-ChildItem "$env:LOCALAPPDATA\Programs\Python\Python*\python.exe", "C:\Python*\python.exe" -ErrorAction SilentlyContinue |
+        Sort-Object FullName -Descending | Select-Object -ExpandProperty FullName
+    $python = $candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+
     if (-not $python) {
         Write-Warning "Python 3 no está instalado en este PC. Instálalo (winget install Python.Python.3.14) y vuelve a ejecutar install.ps1 para activar la pantalla USB."
         exit 0
     }
+
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
     & $python -c "import serial, PIL, numpy, mss" 2>$null
-    if ($LASTEXITCODE -ne 0) {
+    $depsExit = $LASTEXITCODE
+    $ErrorActionPreference = $prevEap
+
+    if ($depsExit -ne 0) {
         Write-Host "Instalando dependencias Python de usb-display..." -ForegroundColor Cyan
         & $python -m pip install -r (Join-Path $UsbDir "requirements.txt")
+        if ($LASTEXITCODE -ne 0) { throw "Error instalando dependencias Python (pip exit $LASTEXITCODE)" }
     }
     $pythonw = Join-Path (Split-Path -Parent $python) "pythonw.exe"
     if (-not (Test-Path $pythonw)) { $pythonw = $python }
@@ -103,7 +117,13 @@ if (-not $SkipUsbDisplay) {
         CommandLine = "`"$pythonw`" `"$UsbDir\bridge.py`""
         CurrentDirectory = $UsbDir
     }
-    Write-Host "PhoneBox USB Display iniciado (http://127.0.0.1:8766)" -ForegroundColor Green
+    Start-Sleep -Seconds 2
+    try {
+        $null = Invoke-WebRequest -Uri "http://127.0.0.1:8766/api/status" -UseBasicParsing -TimeoutSec 3
+        Write-Host "PhoneBox USB Display iniciado (http://127.0.0.1:8766)" -ForegroundColor Green
+    } catch {
+        Write-Warning "El puente USB no respondió en http://127.0.0.1:8766. Revisa $UsbDir\bridge.log"
+    }
 }
 '@
 Set-Content -Path (Join-Path $DistDir "install.ps1") -Value $InstallScript -Encoding UTF8
