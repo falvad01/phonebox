@@ -176,6 +176,8 @@ class PanelRenderer:
             "--no-default-browser-check",
             "--disable-background-timer-throttling",
             "--disable-renderer-backgrounding",
+            "--disable-backgrounding-occluded-windows",
+            "--disable-features=CalculateNativeWinOcclusion",
             f"--remote-debugging-port={port}",
             f"--user-data-dir={self._user_data_dir}",
             f"--window-size={self.width},{self.height}",
@@ -210,6 +212,22 @@ class PanelRenderer:
 
         self._ws = _SimpleWebSocket(ws_url, timeout=10.0)
         self._cdp("Page.enable")
+        try:
+            self._cdp("Emulation.setFocusEmulationEnabled", {"enabled": True})
+        except Exception:
+            pass
+        vis_script = (
+            "try {"
+            " Object.defineProperty(document, 'hidden', { get: () => false, configurable: true });"
+            " Object.defineProperty(document, 'visibilityState', { get: () => 'visible', configurable: true });"
+            " document.dispatchEvent(new Event('visibilitychange'));"
+            "} catch (_) {}"
+        )
+        try:
+            self._cdp("Page.addScriptToEvaluateOnNewDocument", {"source": vis_script})
+            self._cdp("Runtime.evaluate", {"expression": vis_script})
+        except Exception:
+            pass
         self.set_viewport(self.width, self.height)
         LOG.info("Headless Edge rendering %s at %dx%d", self.url, self.width, self.height)
 

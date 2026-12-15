@@ -90,40 +90,46 @@ public sealed partial class SystemMonitor(ILogger<SystemMonitor> log, ConfigStor
         while (!ct.IsCancellationRequested)
         {
             await Task.Delay(1000, ct);
+            try
+            {
+                var (idle1, total1) = CpuTimes();
+                var total = total1 - total0;
+                double? cpu = total > 0 ? Math.Clamp(100.0 * (total - (idle1 - idle0)) / total, 0, 100) : null;
+                (idle0, total0) = (idle1, total1);
 
-            var (idle1, total1) = CpuTimes();
-            var total = total1 - total0;
-            double? cpu = total > 0 ? Math.Clamp(100.0 * (total - (idle1 - idle0)) / total, 0, 100) : null;
-            (idle0, total0) = (idle1, total1);
+                var (down, up) = net.Sample(Chosen(), Stopwatch.GetTimestamp());
 
-            var (down, up) = net.Sample(Chosen(), Stopwatch.GetTimestamp());
+                if (tick++ % 15 == 0) _disks = ReadDisks();
 
-            if (tick++ % 15 == 0) _disks = ReadDisks();
+                var (memUsed, memTotal) = Memory();
+                var (swapUsed, swapTotal) = Swap();
+                const double Gb = 1024d * 1024 * 1024;
+                var gpus = Gpus.Compose(_nvidia, _lhmGpus, _osGpus);
 
-            var (memUsed, memTotal) = Memory();
-            var (swapUsed, swapTotal) = Swap();
-            const double Gb = 1024d * 1024 * 1024;
-            var gpus = Gpus.Compose(_nvidia, _lhmGpus, _osGpus);
-
-            PublishSample(new PcSnapshot(
-                Cpu: cpu is { } c ? Math.Round(c, 1) : null,
-                CpuTemp: _cpuTemp,
-                CpuName: _cpuName,
-                RamUsedGb: Math.Round(memUsed / Gb, 1),
-                RamTotalGb: Math.Round(memTotal / Gb, 1),
-                Gpu: gpus.FirstOrDefault(),
-                NetDownBps: Math.Round(down),
-                NetUpBps: Math.Round(up),
-                Disks: _disks,
-                UptimeSec: UptimeSeconds(),
-                Gpus: gpus,
-                CpuPower: _cpuPower,
-                CpuCores: _cpuCores,
-                CpuCoreMaxLoad: _cpuCoreMaxLoad,
-                CpuCoreVoltage: _cpuCoreVoltage,
-                CpuCoresPower: _cpuCoresPower,
-                SwapUsedGb: SwapGb(swapUsed, swapTotal).Used,
-                SwapTotalGb: SwapGb(swapUsed, swapTotal).Total));
+                PublishSample(new PcSnapshot(
+                    Cpu: cpu is { } c ? Math.Round(c, 1) : null,
+                    CpuTemp: _cpuTemp,
+                    CpuName: _cpuName,
+                    RamUsedGb: Math.Round(memUsed / Gb, 1),
+                    RamTotalGb: Math.Round(memTotal / Gb, 1),
+                    Gpu: gpus.FirstOrDefault(),
+                    NetDownBps: Math.Round(down),
+                    NetUpBps: Math.Round(up),
+                    Disks: _disks,
+                    UptimeSec: UptimeSeconds(),
+                    Gpus: gpus,
+                    CpuPower: _cpuPower,
+                    CpuCores: _cpuCores,
+                    CpuCoreMaxLoad: _cpuCoreMaxLoad,
+                    CpuCoreVoltage: _cpuCoreVoltage,
+                    CpuCoresPower: _cpuCoresPower,
+                    SwapUsedGb: SwapGb(swapUsed, swapTotal).Used,
+                    SwapTotalGb: SwapGb(swapUsed, swapTotal).Total));
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                log.LogWarning(ex, "SystemMonitor sample failed; continuing");
+            }
         }
     }
 
