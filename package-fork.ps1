@@ -31,6 +31,7 @@ Get-ChildItem (Join-Path $RepoRoot "usb-display") -File | Where-Object { $_.Name
     Copy-Item $_.FullName -Destination (Join-Path $DistDir "usb-display\$($_.Name)") -Force
 }
 Copy-Item (Join-Path $RepoRoot "start-usb-display.ps1") -Destination (Join-Path $DistDir "start-usb-display.ps1") -Force
+Copy-Item (Join-Path $RepoRoot "uninstall.ps1") -Destination (Join-Path $DistDir "uninstall.ps1") -Force
 
 # Write target-PC installer script
 $InstallScript = @'
